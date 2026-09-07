@@ -36,7 +36,7 @@ def parse_contacts_file(filename: str, file_bytes: bytes) -> list[Contact]:
     for _, row in df.iterrows():
         raw_name = str(row.get(name_col, "")).strip()
         raw_number = row.get(number_col, "")
-
+      
         is_valid, err = validate_phone(raw_number)
         normalized = normalize_phone(raw_number)
 
@@ -66,9 +66,9 @@ def _read_dataframe(filename: str, file_bytes: bytes) -> pd.DataFrame:
 
     try:
         if lower.endswith(".csv"):
-            return pd.read_csv(buffer)
+            return pd.read_csv(buffer, dtype=str, keep_default_na=False,)
         if lower.endswith((".xlsx", ".xls")):
-            return pd.read_excel(buffer)
+            return pd.read_excel(buffer, dtype=str, keep_default_na=False,)
     except Exception as exc:  # noqa: BLE001 - surfaced as a clean 400 upstream
         raise ValueError(f"Could not read file: {exc}") from exc
 
