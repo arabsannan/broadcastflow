@@ -11,26 +11,44 @@ import phonenumbers
 from phonenumbers import PhoneNumberFormat
 
 REQUIRED_COLUMNS = {"name", "number"}
+_EMPTY_PHONE_VALUES = {"", "nan", "n/a", "none"}
 
+
+
+def _clean_phone_input(raw: object) -> str:
+    """Convert an uploaded phone value to trimmed text."""
+    text = str(raw).strip()
+
+    if text.lower() in _EMPTY_PHONE_VALUES:
+        return ""
+
+    return text
 
 def normalize_phone(raw: str) -> str:
-    """Strip spaces/dashes/parentheses so '+1 (555) 123-4567' -> '+15551234567'."""
-    text = str(raw).strip().lower()
-    if text in {"", "nan", "n/a", "none"}:
-        return ""
-    return re.sub(r"[\s\-()]", "", str(raw).strip())
+    """Convert a valid international phone number to canonical E.164 format."""
+    is_valid, error = validate_phone(raw)
+
+    if not is_valid:
+        raise ValueError(error)
+
+    number = phonenumbers.parse(_clean_phone_input(raw), None)
+
+    return phonenumbers.format_number(
+        number,
+        PhoneNumberFormat.E164,
+    )
 
 def validate_phone(raw: str ) -> tuple[bool, str | None]:
-    normalized = normalize_phone(raw)
+    text = _clean_phone_input(raw)
 
-    if not normalized:
+    if not text:
         return False, "Missing phone number"
 
-    if not normalized.startswith("+"):
+    if not text.startswith("+"):
         return False, "Country code required"
 
     try:
-        number = phonenumbers.parse(normalized, None)
+        number = phonenumbers.parse(text, None)
     except phonenumbers.NumberParseException:
         return False, "Invalid phone number format"
 

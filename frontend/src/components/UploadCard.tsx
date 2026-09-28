@@ -35,7 +35,7 @@ export function UploadCard({ onUploaded }: UploadCardProps) {
         </span>
         <input
           type="file"
-          accept=".csv,.xlsx,.xls"
+          accept=".csv,.xlsx"
           className="hidden"
           onChange={handleFileChange}
         />

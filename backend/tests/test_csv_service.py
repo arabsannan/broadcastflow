@@ -1,7 +1,7 @@
 import pytest
 import pandas as pd
 import io
-from app.services.csv_service import parse_contacts_file
+from app.services.contact_import_service import parse_contacts_file
 
 
 @pytest.fixture

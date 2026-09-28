@@ -38,8 +38,12 @@ def parse_contacts_file(filename: str, file_bytes: bytes) -> list[Contact]:
         raw_number = row.get(number_col, "")
       
         is_valid, err = validate_phone(raw_number)
-        normalized = normalize_phone(raw_number)
-
+        
+        normalized = (
+        normalize_phone(raw_number)
+        if is_valid
+        else str(raw_number).strip()
+    )
         if is_valid and normalized in seen_numbers:
             is_valid, err = False, "Duplicate phone number"
         elif is_valid:
@@ -67,7 +71,7 @@ def _read_dataframe(filename: str, file_bytes: bytes) -> pd.DataFrame:
     try:
         if lower.endswith(".csv"):
             return pd.read_csv(buffer, dtype=str, keep_default_na=False,)
-        if lower.endswith((".xlsx", ".xls")):
+        if lower.endswith((".xlsx")):
             return pd.read_excel(buffer, dtype=str, keep_default_na=False,)
     except Exception as exc:  # noqa: BLE001 - surfaced as a clean 400 upstream
         raise ValueError(f"Could not read file: {exc}") from exc

@@ -14,7 +14,7 @@ from app.models.schemas import (
     UploadResponse,
     WhatsAppStatus,
 )
-from app.services import campaign_service, csv_service, template_service, whatsapp_service
+from app.services import campaign_service, template_service, whatsapp_service, contact_import_service
 
 router = APIRouter(prefix="/api")
 
@@ -23,7 +23,7 @@ router = APIRouter(prefix="/api")
 async def upload_contacts(file: UploadFile) -> UploadResponse:
     file_bytes = await file.read()
     try:
-        contacts = csv_service.parse_contacts_file(file.filename, file_bytes)
+        contacts = contact_import_service.parse_contacts_file(file.filename, file_bytes)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
