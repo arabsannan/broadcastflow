@@ -29,7 +29,7 @@ def test_parse_contacts_file_validates_and_flags_duplicates(sample_csv_bytes):
 
     # Invalid phone
     assert contacts[1].name == "Bob"
-    assert contacts[1].phone == "notaphone"
+    assert contacts[1].phone == "not-a-phone"
     assert contacts[1].valid is False
     assert contacts[1].error == "Country code required"
 
