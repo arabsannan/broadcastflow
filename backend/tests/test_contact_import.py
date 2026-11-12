@@ -39,6 +39,26 @@ def test_parse_contacts_file_validates_and_flags_duplicates(sample_csv_bytes):
     assert contacts[2].valid is False
     assert contacts[2].error == "Duplicate phone number"
 
+def test_parse_contacts_file_detects_duplicates_after_e164_normalization():
+    csv_content = (
+        "name,number\n"
+        'Alice,"+1 (415) 555-2671"\n'
+        "Bob,+14155552671\n"
+    )
+
+    contacts = parse_contacts_file(
+        "contacts.csv",
+        csv_content.encode("utf-8"),
+    )
+
+    assert contacts[0].phone == "+14155552671"
+    assert contacts[0].valid is True
+
+    assert contacts[1].phone == "+14155552671"
+    assert contacts[1].valid is False
+    assert contacts[1].error == "Duplicate phone number"
+
+
 def test_parse_contacts_file_flags_missing_name():
     csv_content = (
         "name,number\n"
