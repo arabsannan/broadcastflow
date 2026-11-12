@@ -3,7 +3,9 @@ HTTP layer. Routes stay thin on purpose — they parse the request,
 call a service, and shape the response. No business logic lives here.
 """
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, UploadFile
+from typing import Annotated
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile
 
 from app.models.schemas import (
     CampaignCreateRequest,
@@ -14,9 +16,13 @@ from app.models.schemas import (
     UploadResponse,
     WhatsAppStatus,
 )
-from app.services import campaign_service, template_service, whatsapp_service, contact_import_service
+from app.senders import MessageSender, get_sender
+from app.services import campaign_service, template_service, contact_import_service
 
 router = APIRouter(prefix="/api")
+
+# The process-wide sender; tests override `get_sender` via app.dependency_overrides.
+Sender = Annotated[MessageSender, Depends(get_sender)]
 
 
 @router.post("/upload", response_model=UploadResponse)
@@ -63,11 +69,9 @@ async def preview_template(payload: PreviewRequest) -> PreviewResponse:
 
 
 @router.post("/whatsapp/connect", response_model=WhatsAppStatus)
-async def connect_whatsapp() -> WhatsAppStatus:
+async def connect_whatsapp(sender: Sender) -> WhatsAppStatus:
     """Launches the browser session. On first run, a QR code will appear."""
-    session = whatsapp_service.get_session()
-    session.start()
-    connected = session.wait_for_login()
+    connected = sender.connect()
     return WhatsAppStatus(
         connected=connected,
         message="Connected to WhatsApp Web" if connected else "Waiting for QR code scan",
@@ -75,9 +79,8 @@ async def connect_whatsapp() -> WhatsAppStatus:
 
 
 @router.get("/whatsapp/status", response_model=WhatsAppStatus)
-async def whatsapp_status() -> WhatsAppStatus:
-    session = whatsapp_service.get_session()
-    connected = session.is_connected()
+async def whatsapp_status(sender: Sender) -> WhatsAppStatus:
+    connected = sender.is_connected()
     return WhatsAppStatus(
         connected=connected,
         message="Connected" if connected else "Not connected — call /api/whatsapp/connect first",
@@ -85,14 +88,16 @@ async def whatsapp_status() -> WhatsAppStatus:
 
 
 @router.post("/campaigns", response_model=CampaignStatus)
-async def create_campaign(payload: CampaignCreateRequest, background_tasks: BackgroundTasks) -> CampaignStatus:
+async def create_campaign(
+    payload: CampaignCreateRequest, background_tasks: BackgroundTasks, sender: Sender
+) -> CampaignStatus:
     try:
         campaign = campaign_service.create_campaign(payload.session_id, payload.name)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     background_tasks.add_task(
-        campaign_service.run_campaign, campaign.id, payload.session_id, payload.template
+        campaign_service.run_campaign, campaign.id, payload.session_id, payload.template, sender
     )
     return campaign
 

@@ -14,7 +14,8 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from app.models.schemas import Contact, CampaignStatus
-from app.services import template_service, whatsapp_service
+from app.senders.base import MessageSender, SendError
+from app.services import template_service
 
 # session_id -> list[Contact]   (uploaded, not yet sent)
 _sessions: dict[str, list[Contact]] = {}
@@ -64,15 +65,19 @@ def list_campaigns() -> list[CampaignStatus]:
     return sorted(_campaigns.values(), key=lambda c: c.created_at, reverse=True)
 
 
-def run_campaign(campaign_id: str, session_id: str, template: str) -> None:
+def run_campaign(
+    campaign_id: str, session_id: str, template: str, sender: MessageSender
+) -> None:
     """
     Runs synchronously inside a FastAPI BackgroundTask. Updates the
     shared `_campaigns[campaign_id]` object as it goes, so the frontend
     can poll GET /api/campaigns/{id} for live progress.
+
+    `sender` is whichever `MessageSender` the app is configured with;
+    this function never depends on a concrete implementation.
     """
     campaign = _campaigns[campaign_id]
     contacts = [c for c in get_session_contacts(session_id) if c.valid]
-    session = whatsapp_service.get_session()
 
     campaign.status = "running"
 
@@ -80,9 +85,9 @@ def run_campaign(campaign_id: str, session_id: str, template: str) -> None:
         campaign.current_contact = contact.name
         message = template_service.render(template, {"name": contact.name, "phone": contact.phone})
         try:
-            session.send_message(contact.phone, message)
+            sender.send(contact.phone, message)
             campaign.sent += 1
-        except whatsapp_service.WhatsAppSendError as exc:
+        except SendError as exc:
             campaign.failed += 1
             campaign.last_error = f"{contact.phone}: {exc}"
 
