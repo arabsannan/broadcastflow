@@ -6,10 +6,19 @@ feature flags) lives here and nowhere else, so no other module reaches
 into `os.environ` directly.
 """
 
+from typing import Literal
+
+from pydantic import Field
 from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
+    # "selenium" drives real WhatsApp Web; "dry_run" simulates sending
+    # without a browser and never sends a real message.
+    sender: Literal["selenium", "dry_run"] = "selenium"
+    # Fraction (0–1) of simulated sends that fail in dry-run mode.
+    dry_run_failure_rate: float = Field(default=0.0, ge=0.0, le=1.0)
+
     chrome_profile_path: str = ""
     whatsapp_headless: bool = False
     message_delay_seconds: float = 3.0

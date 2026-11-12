@@ -1,5 +1,6 @@
 """
-Owns the single, persistent Selenium session used to drive WhatsApp Web.
+The real `MessageSender`: drives WhatsApp Web through a persistent
+Selenium browser session.
 
 Design notes (read this before you touch WhatsApp DOM selectors):
 
@@ -10,9 +11,10 @@ Design notes (read this before you touch WhatsApp DOM selectors):
    depends on WhatsApp's current DOM), we use WhatsApp's own
    "click to chat" deep link: `web.whatsapp.com/send?phone=<number>`.
    This opens the right conversation directly and is far less brittle.
-3. This is a module-level singleton (`get_session()`), not a class you
-   instantiate per-request — there should only ever be one browser tab
-   logged into one WhatsApp account for the app's lifetime.
+3. There is one instance per process, created by
+   `app.senders.factory.get_sender()` — never instantiate this
+   per-request. There should only ever be one browser tab logged into
+   one WhatsApp account for the app's lifetime.
 4. WhatsApp regularly changes CSS class names, which is why the
    selectors below prefer stable `aria-label`/`data-testid`-style
    attributes over class names. Even so, expect to need to update these
@@ -31,19 +33,21 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
 from app.core.config import settings
+from app.senders.base import SendError
 
 WHATSAPP_BASE_URL = "https://web.whatsapp.com"
 LOGIN_TIMEOUT_SECONDS = 60
 MESSAGE_BOX_TIMEOUT_SECONDS = 20
 
 
-class WhatsAppSendError(Exception):
-    """Raised when a message could not be delivered to a contact."""
-
-
-class WhatsAppSession:
+class SeleniumWhatsAppSender:
     def __init__(self) -> None:
         self._driver: Optional[webdriver.Chrome] = None
+
+    def connect(self) -> bool:
+        """Launch the browser if needed and wait for the QR login."""
+        self.start()
+        return self.wait_for_login()
 
     def start(self) -> None:
         """Open Chrome and navigate to WhatsApp Web. Idempotent."""
@@ -83,10 +87,10 @@ class WhatsAppSession:
         except Exception:  # noqa: BLE001
             return False
 
-    def send_message(self, phone: str, message: str) -> None:
+    def send(self, phone: str, message: str) -> None:
         """Open a chat via the click-to-chat deep link and send `message`."""
         if self._driver is None:
-            raise WhatsAppSendError("WhatsApp session not started")
+            raise SendError("WhatsApp session not started")
 
         encoded_message = urllib.parse.quote(message)
         url = f"{WHATSAPP_BASE_URL}/send?phone={phone}&text={encoded_message}"
@@ -101,7 +105,7 @@ class WhatsAppSession:
                 )
             )
         except Exception as exc:  # noqa: BLE001
-            raise WhatsAppSendError(
+            raise SendError(
                 f"Could not open chat for {phone} (invalid number, or not on WhatsApp)"
             ) from exc
 
@@ -130,13 +134,3 @@ class WhatsAppSession:
         if self._driver is not None:
             self._driver.quit()
             self._driver = None
-
-
-_session: Optional[WhatsAppSession] = None
-
-
-def get_session() -> WhatsAppSession:
-    global _session
-    if _session is None:
-        _session = WhatsAppSession()
-    return _session
