@@ -6,8 +6,16 @@ contract (what JSON looks like) can be reviewed in one place, without
 wading through business logic.
 """
 
-from typing import Literal, Optional
-from pydantic import BaseModel
+from typing import Annotated, Literal, Optional
+
+from pydantic import BaseModel, Field
+
+# Request size limits (oversized values are rejected with 422 validation_error).
+MAX_TEMPLATE_LENGTH = 4096  # frontend/src/components/TemplateEditor.tsx mirrors this
+MAX_CAMPAIGN_NAME_LENGTH = 100
+
+UploadId = Annotated[str, Field(min_length=1, max_length=64)]
+Template = Annotated[str, Field(max_length=MAX_TEMPLATE_LENGTH)]
 
 
 class Contact(BaseModel):
@@ -26,8 +34,8 @@ class UploadResponse(BaseModel):
 
 
 class PreviewRequest(BaseModel):
-    session_id: str
-    template: str
+    session_id: UploadId
+    template: Template
 
 
 class PreviewItem(BaseModel):
@@ -42,9 +50,9 @@ class PreviewResponse(BaseModel):
 
 
 class CampaignCreateRequest(BaseModel):
-    session_id: str
-    template: str
-    name: Optional[str] = None
+    session_id: UploadId
+    template: Template
+    name: Optional[str] = Field(default=None, max_length=MAX_CAMPAIGN_NAME_LENGTH)
 
 
 class CampaignStatus(BaseModel):
