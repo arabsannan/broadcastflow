@@ -271,5 +271,6 @@ def test_api_returns_409_while_a_campaign_is_active(client):
     response = client.post("/api/campaigns", json={"session_id": session_id, "template": "Hi"})
 
     assert response.status_code == 409
-    assert "Another campaign is still sending" in response.json()["detail"]
+    assert response.json()["code"] == "campaign_in_progress"
+    assert "campaign is still sending" in response.json()["detail"]
     assert len(client.get("/api/campaigns").json()) == 1
