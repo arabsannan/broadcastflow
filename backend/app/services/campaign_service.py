@@ -15,7 +15,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from app.core.errors import ConflictError, NotFoundError
+from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.models.schemas import Contact, CampaignStatus
 from app.senders.base import FatalSendError, MessageSender, SendError
 from app.services import template_service
@@ -78,11 +78,30 @@ def _has_active_campaign_locked() -> bool:
     return any(c.status in ACTIVE_STATUSES for c in _campaigns.values())
 
 
-def create_campaign(session_id: str, name: Optional[str]) -> CampaignStatus:
-    """Create a pending campaign. Raises `CampaignAlreadyRunningError` if
-    another campaign is still pending or running."""
+def create_campaign(
+    session_id: str, template: str, sender: MessageSender, name: Optional[str] = None
+) -> CampaignStatus:
+    """Create a pending campaign, after checking it can actually be sent.
+
+    Nothing is created if any check fails:
+    - `NotFoundError` (upload_not_found): unknown upload.
+    - `InvalidInputError`: empty_template, unknown_placeholders, no_valid_contacts.
+    - `ConflictError`: whatsapp_not_connected, or `CampaignAlreadyRunningError`.
+    """
     contacts = get_session_contacts(session_id)
     valid_contacts = [c for c in contacts if c.valid]
+
+    _validate_template(template)
+    if not valid_contacts:
+        raise InvalidInputError(
+            "None of the uploaded contacts are valid, so there is nobody to send to.",
+            code="no_valid_contacts",
+        )
+    if not sender.status().connected:
+        raise ConflictError(
+            "WhatsApp is not connected. Connect WhatsApp from the Dashboard, then try again.",
+            code="whatsapp_not_connected",
+        )
 
     with _campaigns_lock:
         if _has_active_campaign_locked():
@@ -101,6 +120,25 @@ def create_campaign(session_id: str, name: Optional[str]) -> CampaignStatus:
         )
         _campaigns[campaign_id] = status
     return status
+
+
+def _validate_template(template: str) -> None:
+    if not template.strip():
+        raise InvalidInputError(
+            "Write a message template before sending.", code="empty_template"
+        )
+
+    unknown = template_service.find_unknown_placeholders(
+        template, template_service.CONTACT_FIELDS
+    )
+    if unknown:
+        used = ", ".join(f"{{{{{field}}}}}" for field in unknown)
+        available = ", ".join(f"{{{{{field}}}}}" for field in sorted(template_service.CONTACT_FIELDS))
+        raise InvalidInputError(
+            f"Your template uses fields your contacts don't have: {used}. "
+            f"Available fields: {available}.",
+            code="unknown_placeholders",
+        )
 
 
 def get_campaign(campaign_id: str) -> CampaignStatus:

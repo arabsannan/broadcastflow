@@ -15,6 +15,7 @@ from app.core.errors import (
     register_error_handlers,
 )
 from app.services import campaign_service
+from tests.helpers import connected_sender
 
 CSV = "name,number\nAlice,+14155552671\n"
 
@@ -75,8 +76,9 @@ def test_schema_validation_errors_keep_field_details_and_add_a_code(client):
 
 
 def test_conflicts_report_campaign_in_progress(client):
+    client.post("/api/whatsapp/connect")
     session_id = _upload(client)
-    campaign_service.create_campaign(session_id, "Active")
+    campaign_service.create_campaign(session_id, "Hi {{name}}", connected_sender(), name="Active")
 
     for path in ("/api/whatsapp/disconnect", "/api/campaigns"):
         payload = {"session_id": session_id, "template": "Hi"} if path.endswith("campaigns") else None

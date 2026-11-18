@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { createCampaign } from "../services/api";
+import { getErrorMessage } from "../lib/apiErrors";
 import type { UploadResponse } from "../types";
 import { UploadCard } from "../components/UploadCard";
 import { TemplateEditor } from "../components/TemplateEditor";
@@ -48,6 +49,11 @@ export function Campaign() {
               {send.isPending ? "Starting…" : alreadyStarted ? "Campaign started" : "Send campaign"}
             </Button>
           </div>
+          {send.isError && (
+            <p role="alert" className="text-sm text-[var(--color-danger)] mt-3">
+              {getErrorMessage(send.error)}
+            </p>
+          )}
         </Card>
       )}
 

@@ -10,6 +10,9 @@ import re
 
 PLACEHOLDER_PATTERN = re.compile(r"\{\{\s*(\w+)\s*\}\}")
 
+# Fields every contact provides to templates.
+CONTACT_FIELDS = frozenset({"name", "phone"})
+
 
 def render(template: str, contact_fields: dict[str, str]) -> str:
     """Replace every {{field}} in the template with the matching contact value."""
