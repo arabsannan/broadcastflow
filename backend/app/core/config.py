@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     # Fraction (0–1) of simulated sends that fail in dry-run mode.
     dry_run_failure_rate: float = Field(default=0.0, ge=0.0, le=1.0)
 
+    # Upload limits: protect memory and keep parsing fast.
+    max_upload_bytes: int = Field(default=2 * 1024 * 1024, gt=0)
+    max_contacts: int = Field(default=5000, gt=0)
+
     chrome_profile_path: str = ""
     whatsapp_headless: bool = False
     message_delay_seconds: float = 3.0

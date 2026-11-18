@@ -12,6 +12,7 @@ Status code convention:
 - 404 `NotFoundError`: a referenced upload or campaign doesn't exist.
 - 409 `ConflictError`: the request clashes with current state (e.g. a campaign
   is already sending).
+- 413 `PayloadTooLargeError`: an upload exceeds the configured size limit.
 - 422: request body/params fail schema validation (FastAPI); `detail` is
   FastAPI's list of field errors.
 - 500: anything unexpected. Details are logged, never returned.
@@ -51,6 +52,11 @@ class NotFoundError(AppError):
 class ConflictError(AppError):
     status_code = 409
     code = "conflict"
+
+
+class PayloadTooLargeError(AppError):
+    status_code = 413
+    code = "payload_too_large"
 
 
 _HTTP_STATUS_CODES = {404: "not_found", 405: "method_not_allowed"}

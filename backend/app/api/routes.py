@@ -9,6 +9,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, UploadFile
 
+from app.core.config import settings
+from app.core.errors import PayloadTooLargeError
 from app.models.schemas import (
     CampaignCreateRequest,
     CampaignStatus,
@@ -27,9 +29,28 @@ router = APIRouter(prefix="/api")
 Sender = Annotated[MessageSender, Depends(get_sender)]
 
 
+def _read_upload(file: UploadFile) -> bytes:
+    """Read the uploaded file, refusing anything over `settings.max_upload_bytes`.
+
+    Starlette keeps at most 1 MB of an upload in memory and spools the rest
+    to a temporary file; reading only `limit + 1` bytes from it means an
+    oversized upload is never loaded into memory.
+    """
+    limit = settings.max_upload_bytes
+    data = file.file.read(limit + 1)
+    if len(data) > limit:
+        raise PayloadTooLargeError(
+            f"The file is too large. The maximum size is {limit / (1024 * 1024):g} MB.",
+            code="file_too_large",
+        )
+    return data
+
+
+# Plain `def`: parsing a spreadsheet is CPU-bound, so it runs in the threadpool
+# instead of blocking the event loop.
 @router.post("/upload", response_model=UploadResponse)
-async def upload_contacts(file: UploadFile) -> UploadResponse:
-    file_bytes = await file.read()
+def upload_contacts(file: UploadFile) -> UploadResponse:
+    file_bytes = _read_upload(file)
     contacts = contact_import_service.parse_contacts_file(file.filename or "", file_bytes)
 
     session_id = campaign_service.store_session(contacts)
