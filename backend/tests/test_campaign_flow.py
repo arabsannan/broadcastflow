@@ -2,10 +2,17 @@
 Campaign workflow tests, run entirely against non-browser senders.
 """
 
+import logging
+
+import pytest
+
 from app.models.schemas import Contact
-from app.senders import SendError
+from app.senders import FatalSendError, SendError
 from app.senders.dry_run import DryRunSender
 from app.services import campaign_service
+
+ALICE = "+14155552671"
+CAROL = "+442083661177"
 
 CSV = (
     "name,number\n"
@@ -16,10 +23,11 @@ CSV = (
 
 
 class RecordingSender:
-    """Test fake: records sends and fails for the given phone numbers."""
+    """Test fake: records every attempt and raises the configured error per phone."""
 
-    def __init__(self, failing_phones: set[str] | None = None) -> None:
-        self.failing_phones = failing_phones or set()
+    def __init__(self, errors: dict[str, BaseException] | None = None) -> None:
+        self.errors = errors or {}
+        self.attempted: list[str] = []
         self.sent: list[tuple[str, str]] = []
 
     def connect(self) -> bool:
@@ -29,8 +37,9 @@ class RecordingSender:
         return True
 
     def send(self, phone: str, message: str) -> None:
-        if phone in self.failing_phones:
-            raise SendError("chat not found")
+        self.attempted.append(phone)
+        if phone in self.errors:
+            raise self.errors[phone]
         self.sent.append((phone, message))
 
 
@@ -55,7 +64,7 @@ def test_run_campaign_sends_rendered_messages_to_valid_contacts_only():
 
     campaign_service.run_campaign(campaign_id, session_id, "Hi {{name}}", sender)
 
-    assert sender.sent == [("+14155552671", "Hi Alice"), ("+442083661177", "Hi Carol")]
+    assert sender.sent == [(ALICE, "Hi Alice"), (CAROL, "Hi Carol")]
     campaign = campaign_service.get_campaign(campaign_id)
     assert (campaign.status, campaign.total, campaign.sent, campaign.failed) == (
         "completed", 2, 2, 0,
@@ -66,14 +75,75 @@ def test_run_campaign_sends_rendered_messages_to_valid_contacts_only():
 
 def test_run_campaign_counts_contact_failures_and_continues():
     campaign_id, session_id = _start_campaign()
-    sender = RecordingSender(failing_phones={"+14155552671"})
+    sender = RecordingSender(errors={ALICE: SendError("chat not found")})
 
     campaign_service.run_campaign(campaign_id, session_id, "Hi {{name}}", sender)
 
-    assert sender.sent == [("+442083661177", "Hi Carol")]
+    assert sender.sent == [(CAROL, "Hi Carol")]
     campaign = campaign_service.get_campaign(campaign_id)
     assert (campaign.status, campaign.sent, campaign.failed) == ("completed", 1, 1)
-    assert campaign.last_error == "+14155552671: chat not found"
+    assert campaign.last_error == f"{ALICE}: chat not found"
+
+
+def test_fatal_sender_error_stops_campaign_and_marks_it_failed():
+    campaign_id, session_id = _start_campaign()
+    sender = RecordingSender(errors={ALICE: FatalSendError("browser closed")})
+
+    campaign_service.run_campaign(campaign_id, session_id, "Hi {{name}}", sender)
+
+    assert sender.attempted == [ALICE]  # Carol is never attempted
+    campaign = campaign_service.get_campaign(campaign_id)
+    # Not-attempted contacts are neither sent nor failed: total - sent - failed = 2.
+    assert (campaign.status, campaign.total, campaign.sent, campaign.failed) == ("failed", 2, 0, 0)
+    assert campaign.last_error == "Campaign stopped: browser closed"
+    assert campaign.current_contact is None
+
+
+def test_fatal_error_after_some_sends_keeps_accurate_counts():
+    campaign_id, session_id = _start_campaign()
+    sender = RecordingSender(errors={CAROL: FatalSendError("session lost")})
+
+    campaign_service.run_campaign(campaign_id, session_id, "Hi {{name}}", sender)
+
+    campaign = campaign_service.get_campaign(campaign_id)
+    assert (campaign.status, campaign.sent, campaign.failed) == ("failed", 1, 0)
+
+
+def test_unexpected_exception_marks_campaign_failed_without_leaking_details(caplog):
+    campaign_id, session_id = _start_campaign()
+    sender = RecordingSender(errors={ALICE: RuntimeError("internal secret detail")})
+
+    with caplog.at_level(logging.ERROR, logger="app.services.campaign_service"):
+        campaign_service.run_campaign(campaign_id, session_id, "Hi {{name}}", sender)
+
+    campaign = campaign_service.get_campaign(campaign_id)
+    assert campaign.status == "failed"
+    assert campaign.last_error == "Campaign stopped by an unexpected error. See server logs."
+    assert "internal secret detail" not in campaign.last_error
+    assert campaign.current_contact is None
+    # The full traceback is kept server-side for diagnosis.
+    assert "internal secret detail" in caplog.text
+
+
+def test_missing_upload_session_marks_campaign_failed():
+    campaign_id, session_id = _start_campaign()
+    del campaign_service._sessions[session_id]
+
+    campaign_service.run_campaign(campaign_id, session_id, "Hi {{name}}", RecordingSender())
+
+    assert campaign_service.get_campaign(campaign_id).status == "failed"
+
+
+def test_interrupt_still_leaves_campaign_in_a_terminal_state():
+    campaign_id, session_id = _start_campaign()
+    sender = RecordingSender(errors={ALICE: KeyboardInterrupt()})
+
+    with pytest.raises(KeyboardInterrupt):
+        campaign_service.run_campaign(campaign_id, session_id, "Hi {{name}}", sender)
+
+    campaign = campaign_service.get_campaign(campaign_id)
+    assert campaign.status == "failed"
+    assert campaign.current_contact is None
 
 
 def test_run_campaign_with_dry_run_sender_completes_without_a_browser():
@@ -120,8 +190,10 @@ def test_full_campaign_workflow_through_the_api(client):
     assert [c["id"] for c in client.get("/api/campaigns").json()] == [campaign_id]
 
 
-def test_campaign_sent_while_disconnected_records_every_contact_as_failed(client):
-    """Documents current behaviour; A8 will reject such campaigns up front."""
+def test_campaign_sent_while_disconnected_fails_immediately(client):
+    """A2: a disconnected sender is fatal, so the campaign stops as 'failed'
+    instead of 'completed' with every contact failed. A8 will reject such
+    campaigns before they start."""
     session_id = client.post(
         "/api/upload", files={"file": ("contacts.csv", CSV, "text/csv")}
     ).json()["session_id"]
@@ -131,5 +203,6 @@ def test_campaign_sent_while_disconnected_records_every_contact_as_failed(client
     ).json()["id"]
 
     campaign = client.get(f"/api/campaigns/{campaign_id}").json()
-    assert (campaign["status"], campaign["sent"], campaign["failed"]) == ("completed", 0, 2)
-    assert "not started" in campaign["last_error"]
+    assert (campaign["status"], campaign["sent"], campaign["failed"]) == ("failed", 0, 0)
+    assert campaign["last_error"] == "Campaign stopped: WhatsApp session not started"
+    assert campaign["current_contact"] is None

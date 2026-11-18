@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import settings
 from app.main import app
-from app.senders import MessageSender, SendError, factory, get_sender
+from app.senders import FatalSendError, MessageSender, SendError, factory, get_sender
 from app.senders.dry_run import DryRunSender
 
 PHONE = "+14155552671"
@@ -27,8 +27,18 @@ def test_dry_run_sender_refuses_to_send_before_connect():
     sender = DryRunSender()
 
     assert sender.is_connected() is False
-    with pytest.raises(SendError, match="not started"):
+    with pytest.raises(FatalSendError, match="not started"):
         sender.send(PHONE, "hello")
+
+
+def test_dry_run_simulated_failures_affect_only_one_contact():
+    sender = DryRunSender(failure_rate=1.0)
+    sender.connect()
+
+    with pytest.raises(SendError) as exc_info:
+        sender.send(PHONE, "hello")
+
+    assert not isinstance(exc_info.value, FatalSendError)
 
 
 def test_dry_run_sender_with_full_failure_rate_always_fails():

@@ -14,8 +14,17 @@ class SendError(Exception):
     """A message could not be delivered to one contact.
 
     Raised by `MessageSender.send`. Senders must translate their own
-    library-specific failures into this exception rather than letting
-    them escape.
+    library-specific failures into this exception (or `FatalSendError`)
+    rather than letting them escape. The campaign records the failure
+    and continues with the next contact.
+    """
+
+
+class FatalSendError(SendError):
+    """The sender cannot send to anyone (e.g. session not started or lost).
+
+    The campaign must stop immediately: retrying the remaining contacts
+    would only fail the same way.
     """
 
 
@@ -34,5 +43,9 @@ class MessageSender(Protocol):
         ...
 
     def send(self, phone: str, message: str) -> None:
-        """Send `message` to `phone` (E.164). Raises `SendError` on failure."""
+        """Send `message` to `phone` (E.164).
+
+        Raises `SendError` if this contact failed, or `FatalSendError` if
+        the sender can no longer send at all. Must not raise anything else.
+        """
         ...

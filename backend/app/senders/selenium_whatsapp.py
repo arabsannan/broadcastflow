@@ -27,13 +27,14 @@ import urllib.parse
 from typing import Optional
 
 from selenium import webdriver
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
 from app.core.config import settings
-from app.senders.base import SendError
+from app.senders.base import FatalSendError, SendError
 
 WHATSAPP_BASE_URL = "https://web.whatsapp.com"
 LOGIN_TIMEOUT_SECONDS = 60
@@ -88,9 +89,39 @@ class SeleniumWhatsAppSender:
             return False
 
     def send(self, phone: str, message: str) -> None:
-        """Open a chat via the click-to-chat deep link and send `message`."""
+        """Open a chat via the click-to-chat deep link and send `message`.
+
+        Any unexpected browser error is classified by whether the browser
+        session is still alive: if it is, only this contact failed
+        (`SendError`); if not, nobody else can be reached (`FatalSendError`).
+        """
         if self._driver is None:
-            raise SendError("WhatsApp session not started")
+            raise FatalSendError("WhatsApp session not started")
+
+        try:
+            self._send_via_deep_link(phone, message)
+        except SendError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - classified below, never escapes raw
+            if self._session_is_alive():
+                raise SendError(f"Could not send message to {phone}") from exc
+            raise FatalSendError(
+                "WhatsApp browser session was lost (was the browser closed?)"
+            ) from exc
+
+    def _session_is_alive(self) -> bool:
+        """True if the browser still responds to WebDriver commands."""
+        if self._driver is None:
+            return False
+        try:
+            self._driver.window_handles  # cheap round-trip to the browser
+            return True
+        except Exception:  # noqa: BLE001 - any failure means the session is gone
+            return False
+
+    def _send_via_deep_link(self, phone: str, message: str) -> None:
+        if self._driver is None:
+            raise FatalSendError("WhatsApp session not started")
 
         encoded_message = urllib.parse.quote(message)
         url = f"{WHATSAPP_BASE_URL}/send?phone={phone}&text={encoded_message}"
@@ -104,7 +135,7 @@ class SeleniumWhatsAppSender:
                       (By.XPATH, "//div[@data-testid='conversation-compose-box-input']")
                 )
             )
-        except Exception as exc:  # noqa: BLE001
+        except TimeoutException as exc:
             raise SendError(
                 f"Could not open chat for {phone} (invalid number, or not on WhatsApp)"
             ) from exc

@@ -10,7 +10,7 @@ send) so the full campaign workflow behaves the same way.
 import random
 import time
 
-from app.senders.base import SendError
+from app.senders.base import FatalSendError, SendError
 
 
 class DryRunSender:
@@ -39,7 +39,7 @@ class DryRunSender:
 
     def send(self, phone: str, message: str) -> None:
         if not self._connected:
-            raise SendError("WhatsApp session not started")
+            raise FatalSendError("WhatsApp session not started")
 
         if self._delay_seconds:
             time.sleep(self._delay_seconds)
