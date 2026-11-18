@@ -1,11 +1,13 @@
 """
 HTTP layer. Routes stay thin on purpose — they parse the request,
-call a service, and shape the response. No business logic lives here.
+call a service, and shape the response. No business logic lives here,
+and no error translation either: services raise `app.core.errors`
+exceptions, which `register_error_handlers` turns into responses.
 """
 
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, UploadFile
 
 from app.models.schemas import (
     CampaignCreateRequest,
@@ -28,10 +30,7 @@ Sender = Annotated[MessageSender, Depends(get_sender)]
 @router.post("/upload", response_model=UploadResponse)
 async def upload_contacts(file: UploadFile) -> UploadResponse:
     file_bytes = await file.read()
-    try:
-        contacts = contact_import_service.parse_contacts_file(file.filename, file_bytes)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    contacts = contact_import_service.parse_contacts_file(file.filename or "", file_bytes)
 
     session_id = campaign_service.store_session(contacts)
     valid_count = sum(1 for c in contacts if c.valid)
@@ -47,10 +46,7 @@ async def upload_contacts(file: UploadFile) -> UploadResponse:
 
 @router.post("/preview", response_model=PreviewResponse)
 async def preview_template(payload: PreviewRequest) -> PreviewResponse:
-    try:
-        contacts = campaign_service.get_session_contacts(payload.session_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    contacts = campaign_service.get_session_contacts(payload.session_id)
 
     valid_contacts = [c for c in contacts if c.valid][:5]  # preview first 5 only
     items = [
@@ -91,11 +87,7 @@ def whatsapp_status(sender: Sender) -> WhatsAppStatus:
 
 @router.post("/whatsapp/disconnect", response_model=WhatsAppStatus)
 def disconnect_whatsapp(sender: Sender) -> WhatsAppStatus:
-    if campaign_service.has_active_campaign():
-        raise HTTPException(
-            status_code=409,
-            detail="A campaign is still sending. Wait for it to finish before disconnecting.",
-        )
+    campaign_service.ensure_no_active_campaign("disconnecting")
     sender.disconnect()
     return _to_response(sender.status())
 
@@ -104,13 +96,7 @@ def disconnect_whatsapp(sender: Sender) -> WhatsAppStatus:
 async def create_campaign(
     payload: CampaignCreateRequest, background_tasks: BackgroundTasks, sender: Sender
 ) -> CampaignStatus:
-    try:
-        campaign = campaign_service.create_campaign(payload.session_id, payload.name)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except campaign_service.CampaignAlreadyRunningError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-
+    campaign = campaign_service.create_campaign(payload.session_id, payload.name)
     background_tasks.add_task(
         campaign_service.run_campaign, campaign.id, payload.session_id, payload.template, sender
     )
@@ -124,7 +110,4 @@ async def get_campaigns() -> list[CampaignStatus]:
 
 @router.get("/campaigns/{campaign_id}", response_model=CampaignStatus)
 async def get_campaign(campaign_id: str) -> CampaignStatus:
-    try:
-        return campaign_service.get_campaign(campaign_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return campaign_service.get_campaign(campaign_id)

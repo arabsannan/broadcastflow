@@ -6,6 +6,7 @@ objects. This is the only module that knows about pandas.
 import io
 import pandas as pd
 
+from app.core.errors import InvalidInputError
 from app.models.schemas import Contact
 from app.utils.validators import normalize_phone, validate_phone, validate_columns
 
@@ -15,14 +16,14 @@ def parse_contacts_file(filename: str, file_bytes: bytes) -> list[Contact]:
     Parse an uploaded .csv/.xlsx file into a list of Contact objects,
     each already validated (valid=True/False + error message).
 
-    Raises ValueError for structural problems (wrong columns, unreadable
-    file) so the route layer can turn that into a clean 400 response.
+    Raises `InvalidInputError` for structural problems (wrong columns,
+    unreadable or unsupported file), which the API returns as a 400.
     """
     df = _read_dataframe(filename, file_bytes)
 
     error = validate_columns(list(df.columns))
     if error:
-        raise ValueError(error)
+        raise InvalidInputError(error, code="missing_columns")
 
     # Normalize column lookup (case-insensitive) without mutating the
     # original column names used elsewhere.
@@ -76,6 +77,8 @@ def _read_dataframe(filename: str, file_bytes: bytes) -> pd.DataFrame:
         if lower.endswith((".xlsx")):
             return pd.read_excel(buffer, dtype=str, keep_default_na=False,)
     except Exception as exc:  # noqa: BLE001 - surfaced as a clean 400 upstream
-        raise ValueError(f"Could not read file: {exc}") from exc
+        raise InvalidInputError(f"Could not read file: {exc}", code="unreadable_file") from exc
 
-    raise ValueError("Unsupported file type. Please upload a .csv or .xlsx file.")
+    raise InvalidInputError(
+        "Unsupported file type. Please upload a .csv or .xlsx file.", code="unsupported_file_type"
+    )

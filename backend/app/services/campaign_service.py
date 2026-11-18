@@ -15,6 +15,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
+from app.core.errors import ConflictError, NotFoundError
 from app.models.schemas import Contact, CampaignStatus
 from app.senders.base import FatalSendError, MessageSender, SendError
 from app.services import template_service
@@ -34,9 +35,14 @@ _campaigns_lock = threading.Lock()
 ACTIVE_STATUSES = frozenset({"pending", "running"})
 
 
-class CampaignAlreadyRunningError(Exception):
+class CampaignAlreadyRunningError(ConflictError):
     """A campaign is already pending or running; only one may run at a time
     because there is a single WhatsApp browser session."""
+
+    code = "campaign_in_progress"
+
+    def __init__(self, action: str) -> None:
+        super().__init__(f"A campaign is still sending. Wait for it to finish before {action}.")
 
 
 def store_session(contacts: list[Contact]) -> str:
@@ -47,7 +53,9 @@ def store_session(contacts: list[Contact]) -> str:
 
 def get_session_contacts(session_id: str) -> list[Contact]:
     if session_id not in _sessions:
-        raise KeyError("Unknown session_id — upload contacts again.")
+        raise NotFoundError(
+            "Unknown upload. Please upload your contacts again.", code="upload_not_found"
+        )
     return _sessions[session_id]
 
 
@@ -55,6 +63,15 @@ def has_active_campaign() -> bool:
     """True while any campaign is pending or running."""
     with _campaigns_lock:
         return _has_active_campaign_locked()
+
+
+def ensure_no_active_campaign(action: str) -> None:
+    """Raise `CampaignAlreadyRunningError` if a campaign is pending or running.
+
+    `action` completes the user-facing sentence, e.g. "disconnecting".
+    """
+    if has_active_campaign():
+        raise CampaignAlreadyRunningError(action)
 
 
 def _has_active_campaign_locked() -> bool:
@@ -69,9 +86,7 @@ def create_campaign(session_id: str, name: Optional[str]) -> CampaignStatus:
 
     with _campaigns_lock:
         if _has_active_campaign_locked():
-            raise CampaignAlreadyRunningError(
-                "Another campaign is still sending. Wait for it to finish before starting a new one."
-            )
+            raise CampaignAlreadyRunningError("starting a new one")
 
         campaign_id = str(uuid.uuid4())
         status = CampaignStatus(
@@ -90,7 +105,7 @@ def create_campaign(session_id: str, name: Optional[str]) -> CampaignStatus:
 
 def get_campaign(campaign_id: str) -> CampaignStatus:
     if campaign_id not in _campaigns:
-        raise KeyError("Unknown campaign_id")
+        raise NotFoundError("Campaign not found.", code="campaign_not_found")
     return _campaigns[campaign_id]
 
 

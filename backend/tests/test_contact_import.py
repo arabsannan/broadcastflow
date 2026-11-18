@@ -1,6 +1,7 @@
 import pytest
 import pandas as pd
 import io
+from app.core.errors import InvalidInputError
 from app.services.contact_import_service import parse_contacts_file
 
 
@@ -135,7 +136,7 @@ def test_parse_contacts_file_rejects_missing_number_column():
         "Alice,alice@example.com\n"
     )
 
-    with pytest.raises(ValueError) as exc_info:
+    with pytest.raises(InvalidInputError) as exc_info:
         parse_contacts_file(
             "contacts.csv",
             csv_content.encode("utf-8"),
@@ -150,7 +151,7 @@ def test_parse_contacts_file_rejects_missing_name_column():
         "+14155552671,alice@example.com\n"
     )
 
-    with pytest.raises(ValueError) as exc_info:
+    with pytest.raises(InvalidInputError) as exc_info:
         parse_contacts_file(
             "contacts.csv",
             csv_content.encode("utf-8"),
@@ -165,7 +166,7 @@ def test_parse_contacts_file_rejects_wrong_columns():
         "Alice,+14155552671\n"
     )
 
-    with pytest.raises(ValueError):
+    with pytest.raises(InvalidInputError):
         parse_contacts_file(
             "contacts.csv",
             csv_content.encode("utf-8"),
@@ -173,7 +174,7 @@ def test_parse_contacts_file_rejects_wrong_columns():
 
 
 def test_parse_contacts_file_rejects_unsupported_file_type():
-    with pytest.raises(ValueError) as exc_info:
+    with pytest.raises(InvalidInputError) as exc_info:
         parse_contacts_file(
             "contacts.txt",
             b"name,number\nAlice,+14155552671\n",
