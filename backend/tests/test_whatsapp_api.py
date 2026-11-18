@@ -12,6 +12,7 @@ from app.main import app
 from app.senders import get_sender
 from app.senders.selenium_whatsapp import SeleniumWhatsAppSender
 from app.services import campaign_service
+from tests.helpers import connected_sender
 
 CSV = "name,number\nAlice,+14155552671\n"
 
@@ -80,7 +81,7 @@ def test_disconnect_is_refused_while_a_campaign_is_active(client):
     session_id = client.post(
         "/api/upload", files={"file": ("contacts.csv", CSV, "text/csv")}
     ).json()["session_id"]
-    campaign_service.create_campaign(session_id, "Sending")  # pending = active
+    campaign_service.create_campaign(session_id, "Hi {{name}}", connected_sender(), name="Sending")  # pending = active
 
     response = client.post("/api/whatsapp/disconnect")
 

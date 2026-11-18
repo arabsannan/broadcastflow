@@ -59,7 +59,9 @@ async def preview_template(payload: PreviewRequest) -> PreviewResponse:
         )
         for c in valid_contacts
     ]
-    unknown = template_service.find_unknown_placeholders(payload.template, {"name", "phone"})
+    unknown = template_service.find_unknown_placeholders(
+        payload.template, template_service.CONTACT_FIELDS
+    )
 
     return PreviewResponse(items=items, unknown_placeholders=unknown)
 
@@ -96,7 +98,9 @@ def disconnect_whatsapp(sender: Sender) -> WhatsAppStatus:
 async def create_campaign(
     payload: CampaignCreateRequest, background_tasks: BackgroundTasks, sender: Sender
 ) -> CampaignStatus:
-    campaign = campaign_service.create_campaign(payload.session_id, payload.name)
+    campaign = campaign_service.create_campaign(
+        payload.session_id, payload.template, sender, name=payload.name
+    )
     background_tasks.add_task(
         campaign_service.run_campaign, campaign.id, payload.session_id, payload.template, sender
     )

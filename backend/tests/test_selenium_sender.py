@@ -31,6 +31,7 @@ from app.senders.selenium_whatsapp import (
     SeleniumWhatsAppSender,
 )
 from app.services import campaign_service
+from tests.helpers import connected_sender
 
 PHONE = "+14155552671"
 
@@ -155,7 +156,7 @@ def test_campaign_fails_instead_of_hanging_when_browser_is_closed():
     session_id = campaign_service.store_session(
         [Contact(name="Alice", phone=PHONE, valid=True)]
     )
-    campaign = campaign_service.create_campaign(session_id, "Test")
+    campaign = campaign_service.create_campaign(session_id, "Hi {{name}}", connected_sender(), name="Test")
     sender = sender_with(FakeDriver(alive=False, get_error=WebDriverException("invalid session id")))
 
     campaign_service.run_campaign(campaign.id, session_id, "Hi {{name}}", sender)

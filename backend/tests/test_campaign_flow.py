@@ -11,6 +11,7 @@ from app.models.schemas import Contact
 from app.senders import FatalSendError, SendError, SenderStatus
 from app.senders.dry_run import DryRunSender
 from app.services import campaign_service
+from tests.helpers import connected_sender
 
 ALICE = "+14155552671"
 CAROL = "+442083661177"
@@ -55,7 +56,7 @@ def _start_campaign() -> tuple[str, str]:
             Contact(name="Carol", phone="+442083661177", valid=True),
         ]
     )
-    campaign = campaign_service.create_campaign(session_id, "Test")
+    campaign = campaign_service.create_campaign(session_id, "Hi {{name}}", connected_sender(), name="Test")
     return campaign.id, session_id
 
 
@@ -196,22 +197,78 @@ def test_full_campaign_workflow_through_the_api(client):
     assert [c["id"] for c in client.get("/api/campaigns").json()] == [campaign_id]
 
 
-def test_campaign_sent_while_disconnected_fails_immediately(client):
-    """A2: a disconnected sender is fatal, so the campaign stops as 'failed'
-    instead of 'completed' with every contact failed. A8 will reject such
-    campaigns before they start."""
+# --- A8: checks before a campaign is created -----------------------------------
+
+
+ALL_INVALID_CSV = "name,number\nBob,not-a-phone\n"
+
+
+@pytest.mark.parametrize(
+    ("csv", "template", "connect", "status", "code"),
+    [
+        (CSV, "Hi {{name}}", False, 409, "whatsapp_not_connected"),
+        (CSV, "", True, 400, "empty_template"),
+        (CSV, "   \n ", True, 400, "empty_template"),
+        (CSV, "Hi {{name}}, order {{order_id}}", True, 400, "unknown_placeholders"),
+        (ALL_INVALID_CSV, "Hi {{name}}", True, 400, "no_valid_contacts"),
+    ],
+)
+def test_campaign_is_refused_before_creation_when_it_cannot_be_sent(
+    client, csv, template, connect, status, code
+):
+    if connect:
+        client.post("/api/whatsapp/connect")
+    session_id = client.post(
+        "/api/upload", files={"file": ("contacts.csv", csv, "text/csv")}
+    ).json()["session_id"]
+
+    response = client.post("/api/campaigns", json={"session_id": session_id, "template": template})
+
+    assert response.status_code == status
+    assert response.json()["code"] == code
+    assert client.get("/api/campaigns").json() == []  # nothing was created
+
+
+def test_unknown_placeholder_error_names_the_fields(client):
+    client.post("/api/whatsapp/connect")
     session_id = client.post(
         "/api/upload", files={"file": ("contacts.csv", CSV, "text/csv")}
     ).json()["session_id"]
 
-    campaign_id = client.post(
-        "/api/campaigns", json={"session_id": session_id, "template": "Hi"}
-    ).json()["id"]
+    response = client.post(
+        "/api/campaigns", json={"session_id": session_id, "template": "Hi {{ Order_ID }}"}
+    )
 
-    campaign = client.get(f"/api/campaigns/{campaign_id}").json()
-    assert (campaign["status"], campaign["sent"], campaign["failed"]) == ("failed", 0, 0)
-    assert campaign["last_error"] == "Campaign stopped: WhatsApp session not started"
-    assert campaign["current_contact"] is None
+    assert response.json()["detail"] == (
+        "Your template uses fields your contacts don't have: {{Order_ID}}. "
+        "Available fields: {{name}}, {{phone}}."
+    )
+
+
+def test_placeholders_are_case_insensitive_and_allowed(client):
+    client.post("/api/whatsapp/connect")
+    session_id = client.post(
+        "/api/upload", files={"file": ("contacts.csv", CSV, "text/csv")}
+    ).json()["session_id"]
+
+    response = client.post(
+        "/api/campaigns", json={"session_id": session_id, "template": "Hi {{ NAME }} ({{phone}})"}
+    )
+
+    assert response.status_code == 200
+
+
+def test_disconnecting_after_creation_still_stops_the_campaign_cleanly():
+    """A2 safety net: WhatsApp can drop between the A8 checks and sending."""
+    campaign_id, session_id = _start_campaign()
+    sender = connected_sender()
+    sender.disconnect()
+
+    campaign_service.run_campaign(campaign_id, session_id, "Hi {{name}}", sender)
+
+    campaign = campaign_service.get_campaign(campaign_id)
+    assert (campaign.status, campaign.sent, campaign.failed) == ("failed", 0, 0)
+    assert campaign.last_error == "Campaign stopped: WhatsApp session not started"
 
 
 # --- A3: only one campaign at a time -------------------------------------------
@@ -221,10 +278,10 @@ def test_new_campaign_is_rejected_while_another_is_active():
     campaign_id, session_id = _start_campaign()  # pending, not yet run
 
     with pytest.raises(campaign_service.CampaignAlreadyRunningError):
-        campaign_service.create_campaign(session_id, "Second")
+        campaign_service.create_campaign(session_id, "Hi {{name}}", connected_sender(), name="Second")
 
     campaign_service.run_campaign(campaign_id, session_id, "Hi", RecordingSender())
-    assert campaign_service.create_campaign(session_id, "After").status == "pending"
+    assert campaign_service.create_campaign(session_id, "Hi {{name}}", connected_sender(), name="After").status == "pending"
 
 
 def test_failed_campaign_does_not_block_the_next_one():
@@ -232,7 +289,7 @@ def test_failed_campaign_does_not_block_the_next_one():
     sender = RecordingSender(errors={ALICE: FatalSendError("browser closed")})
     campaign_service.run_campaign(campaign_id, session_id, "Hi", sender)
 
-    assert campaign_service.create_campaign(session_id, "Retry").status == "pending"
+    assert campaign_service.create_campaign(session_id, "Hi {{name}}", connected_sender(), name="Retry").status == "pending"
 
 
 def test_concurrent_create_requests_start_exactly_one_campaign():
@@ -246,7 +303,7 @@ def test_concurrent_create_requests_start_exactly_one_campaign():
     def create() -> None:
         barrier.wait()
         try:
-            campaign_service.create_campaign(session_id, None)
+            campaign_service.create_campaign(session_id, "Hi {{name}}", connected_sender())
             outcomes.append("created")
         except campaign_service.CampaignAlreadyRunningError:
             outcomes.append("rejected")
@@ -263,10 +320,11 @@ def test_concurrent_create_requests_start_exactly_one_campaign():
 
 
 def test_api_returns_409_while_a_campaign_is_active(client):
+    client.post("/api/whatsapp/connect")
     session_id = client.post(
         "/api/upload", files={"file": ("contacts.csv", CSV, "text/csv")}
     ).json()["session_id"]
-    campaign_service.create_campaign(session_id, "Already running")
+    campaign_service.create_campaign(session_id, "Hi {{name}}", connected_sender(), name="Already running")
 
     response = client.post("/api/campaigns", json={"session_id": session_id, "template": "Hi"})
 
