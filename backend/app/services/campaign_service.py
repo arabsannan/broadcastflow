@@ -51,6 +51,16 @@ def get_session_contacts(session_id: str) -> list[Contact]:
     return _sessions[session_id]
 
 
+def has_active_campaign() -> bool:
+    """True while any campaign is pending or running."""
+    with _campaigns_lock:
+        return _has_active_campaign_locked()
+
+
+def _has_active_campaign_locked() -> bool:
+    return any(c.status in ACTIVE_STATUSES for c in _campaigns.values())
+
+
 def create_campaign(session_id: str, name: Optional[str]) -> CampaignStatus:
     """Create a pending campaign. Raises `CampaignAlreadyRunningError` if
     another campaign is still pending or running."""
@@ -58,7 +68,7 @@ def create_campaign(session_id: str, name: Optional[str]) -> CampaignStatus:
     valid_contacts = [c for c in contacts if c.valid]
 
     with _campaigns_lock:
-        if any(c.status in ACTIVE_STATUSES for c in _campaigns.values()):
+        if _has_active_campaign_locked():
             raise CampaignAlreadyRunningError(
                 "Another campaign is still sending. Wait for it to finish before starting a new one."
             )

@@ -6,7 +6,7 @@ contract (what JSON looks like) can be reviewed in one place, without
 wading through business logic.
 """
 
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import BaseModel
 
 
@@ -60,5 +60,6 @@ class CampaignStatus(BaseModel):
 
 
 class WhatsAppStatus(BaseModel):
-    connected: bool
+    state: Literal["disconnected", "starting", "awaiting_qr", "connected", "error"]
+    connected: bool  # kept for compatibility; equals state == "connected"
     message: str

@@ -16,7 +16,7 @@ from app.models.schemas import (
     UploadResponse,
     WhatsAppStatus,
 )
-from app.senders import MessageSender, get_sender
+from app.senders import MessageSender, SenderStatus, get_sender
 from app.services import campaign_service, template_service, contact_import_service
 
 router = APIRouter(prefix="/api")
@@ -68,23 +68,36 @@ async def preview_template(payload: PreviewRequest) -> PreviewResponse:
     return PreviewResponse(items=items, unknown_placeholders=unknown)
 
 
-@router.post("/whatsapp/connect", response_model=WhatsAppStatus)
-async def connect_whatsapp(sender: Sender) -> WhatsAppStatus:
-    """Launches the browser session. On first run, a QR code will appear."""
-    connected = sender.connect()
-    return WhatsAppStatus(
-        connected=connected,
-        message="Connected to WhatsApp Web" if connected else "Waiting for QR code scan",
-    )
+# The WhatsApp routes are plain `def` so FastAPI runs them in its threadpool:
+# they may make short calls to the browser and must never block the event loop.
+
+
+def _to_response(status: SenderStatus) -> WhatsAppStatus:
+    return WhatsAppStatus(state=status.state, connected=status.connected, message=status.message)
+
+
+@router.post("/whatsapp/connect", response_model=WhatsAppStatus, status_code=202)
+def connect_whatsapp(sender: Sender) -> WhatsAppStatus:
+    """Starts opening WhatsApp Web in the background and returns at once.
+    Poll GET /whatsapp/status for progress (e.g. waiting for the QR scan)."""
+    sender.connect()
+    return _to_response(sender.status())
 
 
 @router.get("/whatsapp/status", response_model=WhatsAppStatus)
-async def whatsapp_status(sender: Sender) -> WhatsAppStatus:
-    connected = sender.is_connected()
-    return WhatsAppStatus(
-        connected=connected,
-        message="Connected" if connected else "Not connected — call /api/whatsapp/connect first",
-    )
+def whatsapp_status(sender: Sender) -> WhatsAppStatus:
+    return _to_response(sender.status())
+
+
+@router.post("/whatsapp/disconnect", response_model=WhatsAppStatus)
+def disconnect_whatsapp(sender: Sender) -> WhatsAppStatus:
+    if campaign_service.has_active_campaign():
+        raise HTTPException(
+            status_code=409,
+            detail="A campaign is still sending. Wait for it to finish before disconnecting.",
+        )
+    sender.disconnect()
+    return _to_response(sender.status())
 
 
 @router.post("/campaigns", response_model=CampaignStatus)

@@ -22,6 +22,7 @@ Design notes (read this before you touch WhatsApp DOM selectors):
    not something to hide.
 """
 
+import logging
 import threading
 import time
 import urllib.parse
@@ -35,87 +36,163 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
 from app.core.config import settings
-from app.senders.base import FatalSendError, SendError
+from app.senders.base import FatalSendError, SendError, SenderStatus
+
+logger = logging.getLogger(__name__)
 
 WHATSAPP_BASE_URL = "https://web.whatsapp.com"
-LOGIN_TIMEOUT_SECONDS = 60
 MESSAGE_BOX_TIMEOUT_SECONDS = 20
+CHAT_LIST_XPATH = "//div[@aria-label='Chat list']"
+
+DISCONNECTED = SenderStatus("disconnected", "Not connected. Click Connect to open WhatsApp Web.")
+STARTING = SenderStatus("starting", "Opening WhatsApp Web…")
+AWAITING_QR = SenderStatus(
+    "awaiting_qr",
+    "Waiting for WhatsApp Web. If a QR code is shown, scan it with WhatsApp on your phone.",
+)
+CONNECTED = SenderStatus("connected", "Connected to WhatsApp Web")
+BROWSER_CLOSED = SenderStatus(
+    "disconnected", "The WhatsApp Web browser was closed. Click Connect to reopen it."
+)
+LAUNCH_FAILED = SenderStatus(
+    "error",
+    "Could not start Chrome. Check that Google Chrome is installed and that the "
+    "configured Chrome profile is not open in another Chrome window.",
+)
 
 
 class SeleniumWhatsAppSender:
     """
-    Thread safety: the WebDriver is not thread-safe, so every complete
-    browser interaction (connect, a whole send, quit) runs while holding
-    `_browser_lock`. It is re-entrant because `connect` calls `start` and
-    `wait_for_login`, which are also public. `is_connected` never waits
-    for the lock: while another operation holds it, it returns the last
-    known state instead of blocking the caller (e.g. a status request).
+    Concurrency model:
+
+    - `_browser_lock` (re-entrant) is held for every complete browser
+      interaction: opening the browser, a whole send, disconnecting, and
+      refreshing the status. The WebDriver is never used without it, and
+      no interaction holds it for longer than one of those operations.
+    - `_connect_lock` only guards "is a connect attempt already running?
+      if not, start one". It is never held while waiting for
+      `_browser_lock`, so the two locks cannot deadlock.
+    - `_status` is replaced as a whole (a single reference assignment),
+      so `status()` can return it without waiting while the browser is busy.
     """
 
     def __init__(self) -> None:
         self._driver: Optional[webdriver.Chrome] = None
         self._browser_lock = threading.RLock()
-        self._last_known_connected = False
+        self._connect_lock = threading.Lock()
+        self._connect_thread: Optional[threading.Thread] = None
+        self._status: SenderStatus = DISCONNECTED
 
-    def connect(self) -> bool:
-        """Launch the browser if needed and wait for the QR login."""
-        with self._browser_lock:
-            self.start()
-            return self.wait_for_login()
+    # --- Connection lifecycle -----------------------------------------------
 
-    def start(self) -> None:
-        """Open Chrome and navigate to WhatsApp Web. Idempotent."""
-        with self._browser_lock:
-            if self._driver is not None:
-                return
+    def connect(self) -> None:
+        """Open WhatsApp Web in the background; returns immediately.
 
-            options = webdriver.ChromeOptions()
-            if settings.chrome_profile_path:
-                options.add_argument(f"user-data-dir={settings.chrome_profile_path}")
-            if settings.whatsapp_headless:
-                options.add_argument("--headless=new")
-            options.add_argument("--start-maximized")
-
-            self._driver = webdriver.Chrome(options=options)
-            self._driver.get(WHATSAPP_BASE_URL)
-
-    def is_connected(self) -> bool:
-        """True once WhatsApp Web has finished loading a logged-in session.
-
-        Never blocks: if another browser operation is in progress, returns
-        the state observed by the most recent operation.
+        Reuses an attempt already in progress. A dead browser is replaced.
+        Login (QR scan) is detected by later `status()` calls.
         """
-        if not self._browser_lock.acquire(blocking=False):
-            return self._last_known_connected
+        with self._connect_lock:
+            if self._connect_thread is not None and self._connect_thread.is_alive():
+                return
+            if not self._status.connected:
+                self._status = STARTING
+            self._connect_thread = threading.Thread(
+                target=self._connect_worker, name="whatsapp-connect", daemon=True
+            )
+            self._connect_thread.start()
+
+    def _connect_worker(self) -> None:
         try:
-            self._last_known_connected = self._chat_list_is_present()
-            return self._last_known_connected
-        finally:
-            self._browser_lock.release()
+            with self._browser_lock:
+                if self._driver is not None and not self._session_is_alive():
+                    self._discard_driver()
+                if self._driver is None:
+                    self._status = STARTING
+                    self._driver = self._launch_browser()
+                self._refresh_status_locked()
+        except Exception:  # noqa: BLE001 - a background thread must never die silently
+            logger.exception("Could not open WhatsApp Web")
+            with self._browser_lock:
+                self._discard_driver()
+                self._status = LAUNCH_FAILED
+
+    def _launch_browser(self) -> webdriver.Chrome:
+        options = webdriver.ChromeOptions()
+        if settings.chrome_profile_path:
+            options.add_argument(f"user-data-dir={settings.chrome_profile_path}")
+        if settings.whatsapp_headless:
+            options.add_argument("--headless=new")
+        options.add_argument("--start-maximized")
+
+        driver = webdriver.Chrome(options=options)
+        try:
+            driver.get(WHATSAPP_BASE_URL)
+        except Exception:
+            driver.quit()
+            raise
+        return driver
+
+    def disconnect(self) -> None:
+        """Close the browser. The WhatsApp login is kept in the Chrome profile."""
+        with self._browser_lock:
+            self._discard_driver()
+            self._status = DISCONNECTED
+
+    def status(self) -> SenderStatus:
+        """Current state. Never waits: while another browser operation is in
+        progress, returns the state that operation last recorded."""
+        if self._browser_lock.acquire(blocking=False):
+            try:
+                self._refresh_status_locked()
+            finally:
+                self._browser_lock.release()
+        return self._status
+
+    def _refresh_status_locked(self) -> None:
+        """Re-derive the state from the browser. Caller holds `_browser_lock`.
+
+        With no browser, the state is left as is: it was set explicitly
+        (disconnected, starting, or a launch error the user should see).
+        """
+        if self._driver is None:
+            return
+        if not self._session_is_alive():
+            self._discard_driver()
+            self._status = BROWSER_CLOSED
+            return
+        self._status = CONNECTED if self._chat_list_is_present() else AWAITING_QR
 
     def _chat_list_is_present(self) -> bool:
         if self._driver is None:
             return False
         try:
             # The chat list pane only exists once you're past the QR screen.
-            self._driver.find_element(By.XPATH, "//div[@aria-label='Chat list']")
+            self._driver.find_element(By.XPATH, CHAT_LIST_XPATH)
             return True
         except Exception:  # noqa: BLE001
             return False
 
-    def wait_for_login(self, timeout: int = LOGIN_TIMEOUT_SECONDS) -> bool:
-        """Block until the user has scanned the QR code, or timeout."""
-        with self._browser_lock:
-            if self._driver is None:
-                self.start()
-            try:
-                WebDriverWait(self._driver, timeout).until(
-                    EC.presence_of_element_located((By.XPATH, "//div[@aria-label='Chat list']"))
-                )
-                self._last_known_connected = True
-            except Exception:  # noqa: BLE001
-                self._last_known_connected = False
-            return self._last_known_connected
+    def _session_is_alive(self) -> bool:
+        """True if the browser still responds to WebDriver commands."""
+        if self._driver is None:
+            return False
+        try:
+            self._driver.window_handles  # cheap round-trip to the browser
+            return True
+        except Exception:  # noqa: BLE001 - any failure means the session is gone
+            return False
+
+    def _discard_driver(self) -> None:
+        """Forget the current browser, closing it if it still responds."""
+        driver, self._driver = self._driver, None
+        if driver is None:
+            return
+        try:
+            driver.quit()
+        except Exception:  # noqa: BLE001 - the browser is already gone
+            logger.debug("Browser was already closed when discarding the driver")
+
+    # --- Sending --------------------------------------------------------------
 
     def send(self, phone: str, message: str) -> None:
         """Open a chat via the click-to-chat deep link and send `message`.
@@ -135,21 +212,12 @@ class SeleniumWhatsAppSender:
             except Exception as exc:  # noqa: BLE001 - classified below, never escapes raw
                 if self._session_is_alive():
                     raise SendError(f"Could not send message to {phone}") from exc
-                self._last_known_connected = False
+                self._discard_driver()
+                self._status = BROWSER_CLOSED
                 raise FatalSendError(
                     "WhatsApp browser session was lost (was the browser closed?)"
                 ) from exc
-            self._last_known_connected = True
-
-    def _session_is_alive(self) -> bool:
-        """True if the browser still responds to WebDriver commands."""
-        if self._driver is None:
-            return False
-        try:
-            self._driver.window_handles  # cheap round-trip to the browser
-            return True
-        except Exception:  # noqa: BLE001 - any failure means the session is gone
-            return False
+            self._status = CONNECTED
 
     def _send_via_deep_link(self, phone: str, message: str) -> None:
         if self._driver is None:
@@ -192,10 +260,3 @@ class SeleniumWhatsAppSender:
             continue_button.click()
         except Exception:  # noqa: BLE001 - popup didn't appear, that's fine
             pass
-
-    def quit(self) -> None:
-        with self._browser_lock:
-            self._last_known_connected = False
-            if self._driver is not None:
-                self._driver.quit()
-                self._driver = None

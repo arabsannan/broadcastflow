@@ -21,7 +21,15 @@ from app.core.config import settings
 from app.models.schemas import Contact
 from app.senders import FatalSendError, SendError
 from app.senders import selenium_whatsapp
-from app.senders.selenium_whatsapp import SeleniumWhatsAppSender
+from app.senders.selenium_whatsapp import (
+    AWAITING_QR,
+    BROWSER_CLOSED,
+    CONNECTED,
+    DISCONNECTED,
+    LAUNCH_FAILED,
+    STARTING,
+    SeleniumWhatsAppSender,
+)
 from app.services import campaign_service
 
 PHONE = "+14155552671"
@@ -52,6 +60,12 @@ class FakeDriver:
         self.has_message_box = has_message_box
         self.message_box = FakeElement(send_keys_error)
         self.urls: list[str] = []
+        self.quit_called = False
+
+    def quit(self) -> None:
+        self.quit_called = True
+        if not self.alive:
+            raise InvalidSessionIdException("invalid session id")
 
     def get(self, url: str) -> None:
         self.urls.append(url)
@@ -183,6 +197,14 @@ class ConcurrencyTrackingDriver(FakeDriver):
         finally:
             self._exit()
 
+    @property
+    def window_handles(self) -> list[str]:
+        self._enter()
+        try:
+            return ["main"]
+        finally:
+            self._exit()
+
     def find_element(self, by: str, value: str) -> FakeElement:
         self._enter()
         try:
@@ -209,12 +231,13 @@ def test_concurrent_sends_connects_and_status_checks_never_overlap_on_the_driver
         threading.Thread(target=run, args=(lambda: sender.send(PHONE, "hi"),)),
         threading.Thread(target=run, args=(lambda: sender.send(PHONE, "hello"),)),
         threading.Thread(target=run, args=(sender.connect,)),
-        threading.Thread(target=run, args=(sender.is_connected,)),
+        threading.Thread(target=run, args=(sender.status,)),
     ]
     for worker in workers:
         worker.start()
     for worker in workers:
         worker.join(timeout=10)
+    wait_for_connect(sender)
 
     assert errors == []
     assert driver.max_active == 1
@@ -237,29 +260,158 @@ def test_status_check_does_not_wait_for_an_in_progress_send():
             return super().find_element(by, value)
 
     sender = sender_with(BlockingDriver())
-    assert sender.is_connected() is True  # establishes the last known state
+    assert sender.status() is CONNECTED  # establishes the last known state
 
     sending = threading.Thread(target=sender.send, args=(PHONE, "hi"))
     sending.start()
     assert entered_get.wait(timeout=5)
 
     started = time.monotonic()
-    result = sender.is_connected()
+    result = sender.status()
     elapsed = time.monotonic() - started
 
     release_get.set()
     sending.join(timeout=5)
 
-    assert result is True  # cached state, not a fresh browser query
+    assert result is CONNECTED  # cached state, not a fresh browser query
     assert elapsed < 0.5
 
 
-def test_lost_session_updates_last_known_connection_state():
+def test_lost_session_during_send_resets_state_so_connect_can_recover():
     driver = FakeDriver(alive=False, get_error=WebDriverException("gone"))
     sender = sender_with(driver)
-    sender._last_known_connected = True
+    sender._status = CONNECTED
 
     with pytest.raises(FatalSendError):
         sender.send(PHONE, "hi")
 
-    assert sender._last_known_connected is False
+    assert sender.status() is BROWSER_CLOSED
+    assert sender._driver is None
+    assert driver.quit_called
+
+
+# --- A4: non-blocking connect, state reporting and recovery -------------------
+
+
+class ChatListDriver(FakeDriver):
+    """A live browser whose chat list (i.e. logged-in state) can be toggled."""
+
+    def __init__(self, logged_in: bool = False) -> None:
+        super().__init__()
+        self.logged_in = logged_in
+
+    def find_element(self, by: str, value: str) -> FakeElement:
+        if "Chat list" in value:
+            if self.logged_in:
+                return FakeElement()
+            raise NoSuchElementException(value)
+        return super().find_element(by, value)
+
+
+def wait_for_connect(sender: SeleniumWhatsAppSender) -> None:
+    if sender._connect_thread is not None:
+        sender._connect_thread.join(timeout=5)
+        assert not sender._connect_thread.is_alive()
+
+
+def test_connect_returns_immediately_and_reports_progress(monkeypatch):
+    release_launch = threading.Event()
+    driver = ChatListDriver(logged_in=False)
+
+    def slow_launch(self):
+        release_launch.wait(timeout=5)
+        return driver
+
+    monkeypatch.setattr(SeleniumWhatsAppSender, "_launch_browser", slow_launch)
+    sender = SeleniumWhatsAppSender()
+
+    started = time.monotonic()
+    sender.connect()
+    assert time.monotonic() - started < 0.5
+    assert sender.status() is STARTING  # browser still launching; status does not wait
+
+    release_launch.set()
+    wait_for_connect(sender)
+    assert sender.status() is AWAITING_QR  # browser open, QR not scanned yet
+
+    driver.logged_in = True  # user scans the QR code
+    assert sender.status() is CONNECTED
+
+
+def test_repeated_connect_calls_launch_only_one_browser(monkeypatch):
+    release_launch = threading.Event()
+    launches: list[int] = []
+
+    def slow_launch(self):
+        launches.append(1)
+        release_launch.wait(timeout=5)
+        return ChatListDriver(logged_in=True)
+
+    monkeypatch.setattr(SeleniumWhatsAppSender, "_launch_browser", slow_launch)
+    sender = SeleniumWhatsAppSender()
+
+    for _ in range(5):
+        sender.connect()
+    release_launch.set()
+    wait_for_connect(sender)
+    sender.connect()  # already connected: verifies, does not relaunch
+    wait_for_connect(sender)
+
+    assert len(launches) == 1
+    assert sender.status() is CONNECTED
+
+
+def test_browser_launch_failure_is_reported_as_error_state(monkeypatch, caplog):
+    def failing_launch(self):
+        raise WebDriverException("chrome binary not found at /secret/path")
+
+    monkeypatch.setattr(SeleniumWhatsAppSender, "_launch_browser", failing_launch)
+    sender = SeleniumWhatsAppSender()
+
+    sender.connect()
+    wait_for_connect(sender)
+
+    assert sender.status() is LAUNCH_FAILED
+    assert "/secret/path" not in sender.status().message  # details only in the log
+    assert "/secret/path" in caplog.text
+
+
+def test_closed_browser_is_detected_and_connect_relaunches_it(monkeypatch):
+    dead = FakeDriver(alive=False)
+    sender = sender_with(dead)
+    sender._status = CONNECTED
+
+    assert sender.status() is BROWSER_CLOSED  # detected on the next status check
+    assert sender._driver is None
+
+    fresh = ChatListDriver(logged_in=True)
+    monkeypatch.setattr(SeleniumWhatsAppSender, "_launch_browser", lambda self: fresh)
+    sender.connect()
+    wait_for_connect(sender)
+
+    assert sender._driver is fresh
+    assert sender.status() is CONNECTED
+
+
+def test_connect_replaces_a_dead_browser_it_has_not_noticed_yet(monkeypatch):
+    sender = sender_with(FakeDriver(alive=False))
+    fresh = ChatListDriver(logged_in=True)
+    monkeypatch.setattr(SeleniumWhatsAppSender, "_launch_browser", lambda self: fresh)
+
+    sender.connect()
+    wait_for_connect(sender)
+
+    assert sender._driver is fresh
+    assert sender.status() is CONNECTED
+
+
+def test_disconnect_closes_browser_and_blocks_sending():
+    driver = ChatListDriver(logged_in=True)
+    sender = sender_with(driver)
+
+    sender.disconnect()
+
+    assert driver.quit_called
+    assert sender.status() is DISCONNECTED
+    with pytest.raises(FatalSendError, match="not started"):
+        sender.send(PHONE, "hi")

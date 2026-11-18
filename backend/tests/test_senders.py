@@ -18,16 +18,28 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 def test_dry_run_sender_sends_once_connected():
     sender = DryRunSender()
 
-    assert sender.connect() is True
-    assert sender.is_connected() is True
+    sender.connect()
+    assert sender.status().state == "connected"
+    assert "dry run" in sender.status().message
     sender.send(PHONE, "hello")  # does not raise
 
 
 def test_dry_run_sender_refuses_to_send_before_connect():
     sender = DryRunSender()
 
-    assert sender.is_connected() is False
+    assert sender.status().state == "disconnected"
     with pytest.raises(FatalSendError, match="not started"):
+        sender.send(PHONE, "hello")
+
+
+def test_dry_run_sender_refuses_to_send_after_disconnect():
+    sender = DryRunSender()
+    sender.connect()
+
+    sender.disconnect()
+
+    assert sender.status().state == "disconnected"
+    with pytest.raises(FatalSendError):
         sender.send(PHONE, "hello")
 
 
@@ -137,6 +149,7 @@ def test_status_endpoint_uses_configured_selenium_sender_without_launching_chrom
 
     response = client.get("/api/whatsapp/status")
 
+    assert response.json()["state"] == "disconnected"
     assert response.json()["connected"] is False
     sender = get_sender()
     assert isinstance(sender, SeleniumWhatsAppSender)

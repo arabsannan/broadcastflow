@@ -7,7 +7,22 @@ Web (Selenium), the dry-run simulator, or a test fake. Nothing in this
 module may import Selenium.
 """
 
-from typing import Protocol, runtime_checkable
+from dataclasses import dataclass
+from typing import Literal, Protocol, runtime_checkable
+
+SenderState = Literal["disconnected", "starting", "awaiting_qr", "connected", "error"]
+
+
+@dataclass(frozen=True)
+class SenderStatus:
+    """Connection state plus a short, user-facing explanation."""
+
+    state: SenderState
+    message: str
+
+    @property
+    def connected(self) -> bool:
+        return self.state == "connected"
 
 
 class SendError(Exception):
@@ -30,16 +45,20 @@ class FatalSendError(SendError):
 
 @runtime_checkable
 class MessageSender(Protocol):
-    def connect(self) -> bool:
-        """Start (or reuse) the sending session.
+    def connect(self) -> None:
+        """Begin connecting, without blocking the caller.
 
-        Returns True once the session is ready to send, False if it is
-        not ready yet (e.g. still waiting for a WhatsApp QR scan).
+        Safe to call repeatedly: an attempt already in progress is reused.
+        Progress and the outcome are reported by `status()`.
         """
         ...
 
-    def is_connected(self) -> bool:
-        """True if `send` can currently be called."""
+    def disconnect(self) -> None:
+        """Close the session. `send` will fail until `connect` is called again."""
+        ...
+
+    def status(self) -> SenderStatus:
+        """Current connection state. Must never block for long."""
         ...
 
     def send(self, phone: str, message: str) -> None:
