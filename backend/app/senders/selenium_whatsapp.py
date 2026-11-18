@@ -22,6 +22,7 @@ Design notes (read this before you touch WhatsApp DOM selectors):
    not something to hide.
 """
 
+import threading
 import time
 import urllib.parse
 from typing import Optional
@@ -42,31 +43,57 @@ MESSAGE_BOX_TIMEOUT_SECONDS = 20
 
 
 class SeleniumWhatsAppSender:
+    """
+    Thread safety: the WebDriver is not thread-safe, so every complete
+    browser interaction (connect, a whole send, quit) runs while holding
+    `_browser_lock`. It is re-entrant because `connect` calls `start` and
+    `wait_for_login`, which are also public. `is_connected` never waits
+    for the lock: while another operation holds it, it returns the last
+    known state instead of blocking the caller (e.g. a status request).
+    """
+
     def __init__(self) -> None:
         self._driver: Optional[webdriver.Chrome] = None
+        self._browser_lock = threading.RLock()
+        self._last_known_connected = False
 
     def connect(self) -> bool:
         """Launch the browser if needed and wait for the QR login."""
-        self.start()
-        return self.wait_for_login()
+        with self._browser_lock:
+            self.start()
+            return self.wait_for_login()
 
     def start(self) -> None:
         """Open Chrome and navigate to WhatsApp Web. Idempotent."""
-        if self._driver is not None:
-            return
+        with self._browser_lock:
+            if self._driver is not None:
+                return
 
-        options = webdriver.ChromeOptions()
-        if settings.chrome_profile_path:
-            options.add_argument(f"user-data-dir={settings.chrome_profile_path}")
-        if settings.whatsapp_headless:
-            options.add_argument("--headless=new")
-        options.add_argument("--start-maximized")
+            options = webdriver.ChromeOptions()
+            if settings.chrome_profile_path:
+                options.add_argument(f"user-data-dir={settings.chrome_profile_path}")
+            if settings.whatsapp_headless:
+                options.add_argument("--headless=new")
+            options.add_argument("--start-maximized")
 
-        self._driver = webdriver.Chrome(options=options)
-        self._driver.get(WHATSAPP_BASE_URL)
+            self._driver = webdriver.Chrome(options=options)
+            self._driver.get(WHATSAPP_BASE_URL)
 
     def is_connected(self) -> bool:
-        """True once WhatsApp Web has finished loading a logged-in session."""
+        """True once WhatsApp Web has finished loading a logged-in session.
+
+        Never blocks: if another browser operation is in progress, returns
+        the state observed by the most recent operation.
+        """
+        if not self._browser_lock.acquire(blocking=False):
+            return self._last_known_connected
+        try:
+            self._last_known_connected = self._chat_list_is_present()
+            return self._last_known_connected
+        finally:
+            self._browser_lock.release()
+
+    def _chat_list_is_present(self) -> bool:
         if self._driver is None:
             return False
         try:
@@ -78,15 +105,17 @@ class SeleniumWhatsAppSender:
 
     def wait_for_login(self, timeout: int = LOGIN_TIMEOUT_SECONDS) -> bool:
         """Block until the user has scanned the QR code, or timeout."""
-        if self._driver is None:
-            self.start()
-        try:
-            WebDriverWait(self._driver, timeout).until(
-                EC.presence_of_element_located((By.XPATH, "//div[@aria-label='Chat list']"))
-            )
-            return True
-        except Exception:  # noqa: BLE001
-            return False
+        with self._browser_lock:
+            if self._driver is None:
+                self.start()
+            try:
+                WebDriverWait(self._driver, timeout).until(
+                    EC.presence_of_element_located((By.XPATH, "//div[@aria-label='Chat list']"))
+                )
+                self._last_known_connected = True
+            except Exception:  # noqa: BLE001
+                self._last_known_connected = False
+            return self._last_known_connected
 
     def send(self, phone: str, message: str) -> None:
         """Open a chat via the click-to-chat deep link and send `message`.
@@ -95,19 +124,22 @@ class SeleniumWhatsAppSender:
         session is still alive: if it is, only this contact failed
         (`SendError`); if not, nobody else can be reached (`FatalSendError`).
         """
-        if self._driver is None:
-            raise FatalSendError("WhatsApp session not started")
+        with self._browser_lock:
+            if self._driver is None:
+                raise FatalSendError("WhatsApp session not started")
 
-        try:
-            self._send_via_deep_link(phone, message)
-        except SendError:
-            raise
-        except Exception as exc:  # noqa: BLE001 - classified below, never escapes raw
-            if self._session_is_alive():
-                raise SendError(f"Could not send message to {phone}") from exc
-            raise FatalSendError(
-                "WhatsApp browser session was lost (was the browser closed?)"
-            ) from exc
+            try:
+                self._send_via_deep_link(phone, message)
+            except SendError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - classified below, never escapes raw
+                if self._session_is_alive():
+                    raise SendError(f"Could not send message to {phone}") from exc
+                self._last_known_connected = False
+                raise FatalSendError(
+                    "WhatsApp browser session was lost (was the browser closed?)"
+                ) from exc
+            self._last_known_connected = True
 
     def _session_is_alive(self) -> bool:
         """True if the browser still responds to WebDriver commands."""
@@ -162,6 +194,8 @@ class SeleniumWhatsAppSender:
             pass
 
     def quit(self) -> None:
-        if self._driver is not None:
-            self._driver.quit()
-            self._driver = None
+        with self._browser_lock:
+            self._last_known_connected = False
+            if self._driver is not None:
+                self._driver.quit()
+                self._driver = None

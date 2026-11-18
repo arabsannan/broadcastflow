@@ -10,6 +10,7 @@ built preemptively.
 """
 
 import logging
+import threading
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
@@ -26,6 +27,17 @@ _sessions: dict[str, list[Contact]] = {}
 # campaign_id -> CampaignStatus  (created / running / completed campaigns)
 _campaigns: dict[str, CampaignStatus] = {}
 
+# Guards campaign status transitions, so "is a campaign active?" and
+# "create a new one" happen atomically. Never held while sending.
+_campaigns_lock = threading.Lock()
+
+ACTIVE_STATUSES = frozenset({"pending", "running"})
+
+
+class CampaignAlreadyRunningError(Exception):
+    """A campaign is already pending or running; only one may run at a time
+    because there is a single WhatsApp browser session."""
+
 
 def store_session(contacts: list[Contact]) -> str:
     session_id = str(uuid.uuid4())
@@ -40,21 +52,29 @@ def get_session_contacts(session_id: str) -> list[Contact]:
 
 
 def create_campaign(session_id: str, name: Optional[str]) -> CampaignStatus:
+    """Create a pending campaign. Raises `CampaignAlreadyRunningError` if
+    another campaign is still pending or running."""
     contacts = get_session_contacts(session_id)
     valid_contacts = [c for c in contacts if c.valid]
 
-    campaign_id = str(uuid.uuid4())
-    status = CampaignStatus(
-        id=campaign_id,
-        name=name or f"Campaign {datetime.now(timezone.utc).strftime('%b %d, %H:%M')}",
-        status="pending",
-        total=len(valid_contacts),
-        sent=0,
-        failed=0,
-        current_contact=None,
-        created_at=datetime.now(timezone.utc).isoformat(),
-    )
-    _campaigns[campaign_id] = status
+    with _campaigns_lock:
+        if any(c.status in ACTIVE_STATUSES for c in _campaigns.values()):
+            raise CampaignAlreadyRunningError(
+                "Another campaign is still sending. Wait for it to finish before starting a new one."
+            )
+
+        campaign_id = str(uuid.uuid4())
+        status = CampaignStatus(
+            id=campaign_id,
+            name=name or f"Campaign {datetime.now(timezone.utc).strftime('%b %d, %H:%M')}",
+            status="pending",
+            total=len(valid_contacts),
+            sent=0,
+            failed=0,
+            current_contact=None,
+            created_at=datetime.now(timezone.utc).isoformat(),
+        )
+        _campaigns[campaign_id] = status
     return status
 
 
@@ -65,7 +85,9 @@ def get_campaign(campaign_id: str) -> CampaignStatus:
 
 
 def list_campaigns() -> list[CampaignStatus]:
-    return sorted(_campaigns.values(), key=lambda c: c.created_at, reverse=True)
+    with _campaigns_lock:
+        campaigns = list(_campaigns.values())
+    return sorted(campaigns, key=lambda c: c.created_at, reverse=True)
 
 
 def run_campaign(
@@ -84,21 +106,23 @@ def run_campaign(
     unexpected exception). `failed` counts only contacts that were
     attempted and failed; contacts never reached are neither sent nor failed.
     """
-    campaign = _campaigns[campaign_id]
-    campaign.status = "running"
+    with _campaigns_lock:
+        campaign = _campaigns[campaign_id]
+        campaign.status = "running"
 
+    final_status = "failed"
     try:
         _send_to_contacts(campaign, session_id, template, sender)
-        campaign.status = "completed"
+        final_status = "completed"
     except FatalSendError as exc:
         campaign.last_error = f"Campaign stopped: {exc}"
     except Exception:
         logger.exception("Campaign %s stopped by an unexpected error", campaign_id)
         campaign.last_error = "Campaign stopped by an unexpected error. See server logs."
     finally:
-        if campaign.status != "completed":
-            campaign.status = "failed"
-        campaign.current_contact = None
+        with _campaigns_lock:
+            campaign.status = final_status
+            campaign.current_contact = None
 
 
 def _send_to_contacts(

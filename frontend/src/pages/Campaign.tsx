@@ -19,7 +19,11 @@ export function Campaign() {
     onSuccess: (campaign) => setCampaignId(campaign.id),
   });
 
-  const canSend = Boolean(upload) && upload!.valid_count > 0 && template.trim().length > 0;
+  // Once a campaign has started for this upload, keep Send disabled so a
+  // second click can't start a duplicate. Uploading a new file resets it.
+  const alreadyStarted = campaignId !== null;
+  const canSend =
+    Boolean(upload) && upload!.valid_count > 0 && template.trim().length > 0 && !alreadyStarted;
 
   return (
     <div className="flex flex-col gap-6 max-w-2xl">
@@ -41,7 +45,7 @@ export function Campaign() {
               Ready to send to <span className="font-mono">{upload.valid_count}</span> recipients.
             </p>
             <Button onClick={() => send.mutate()} disabled={!canSend || send.isPending}>
-              {send.isPending ? "Starting…" : "Send campaign"}
+              {send.isPending ? "Starting…" : alreadyStarted ? "Campaign started" : "Send campaign"}
             </Button>
           </div>
         </Card>

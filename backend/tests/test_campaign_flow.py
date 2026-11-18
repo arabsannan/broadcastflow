@@ -3,6 +3,7 @@ Campaign workflow tests, run entirely against non-browser senders.
 """
 
 import logging
+import threading
 
 import pytest
 
@@ -206,3 +207,64 @@ def test_campaign_sent_while_disconnected_fails_immediately(client):
     assert (campaign["status"], campaign["sent"], campaign["failed"]) == ("failed", 0, 0)
     assert campaign["last_error"] == "Campaign stopped: WhatsApp session not started"
     assert campaign["current_contact"] is None
+
+
+# --- A3: only one campaign at a time -------------------------------------------
+
+
+def test_new_campaign_is_rejected_while_another_is_active():
+    campaign_id, session_id = _start_campaign()  # pending, not yet run
+
+    with pytest.raises(campaign_service.CampaignAlreadyRunningError):
+        campaign_service.create_campaign(session_id, "Second")
+
+    campaign_service.run_campaign(campaign_id, session_id, "Hi", RecordingSender())
+    assert campaign_service.create_campaign(session_id, "After").status == "pending"
+
+
+def test_failed_campaign_does_not_block_the_next_one():
+    campaign_id, session_id = _start_campaign()
+    sender = RecordingSender(errors={ALICE: FatalSendError("browser closed")})
+    campaign_service.run_campaign(campaign_id, session_id, "Hi", sender)
+
+    assert campaign_service.create_campaign(session_id, "Retry").status == "pending"
+
+
+def test_concurrent_create_requests_start_exactly_one_campaign():
+    session_id = campaign_service.store_session(
+        [Contact(name="Alice", phone=ALICE, valid=True)]
+    )
+    attempts = 10
+    barrier = threading.Barrier(attempts)
+    outcomes: list[str] = []
+
+    def create() -> None:
+        barrier.wait()
+        try:
+            campaign_service.create_campaign(session_id, None)
+            outcomes.append("created")
+        except campaign_service.CampaignAlreadyRunningError:
+            outcomes.append("rejected")
+
+    threads = [threading.Thread(target=create) for _ in range(attempts)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=5)
+
+    assert outcomes.count("created") == 1
+    assert outcomes.count("rejected") == attempts - 1
+    assert len(campaign_service.list_campaigns()) == 1
+
+
+def test_api_returns_409_while_a_campaign_is_active(client):
+    session_id = client.post(
+        "/api/upload", files={"file": ("contacts.csv", CSV, "text/csv")}
+    ).json()["session_id"]
+    campaign_service.create_campaign(session_id, "Already running")
+
+    response = client.post("/api/campaigns", json={"session_id": session_id, "template": "Hi"})
+
+    assert response.status_code == 409
+    assert "Another campaign is still sending" in response.json()["detail"]
+    assert len(client.get("/api/campaigns").json()) == 1

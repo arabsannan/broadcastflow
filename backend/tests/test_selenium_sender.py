@@ -5,6 +5,9 @@ They pin down how browser failures are classified: a failure for one
 contact is a plain `SendError`; a lost browser session is a `FatalSendError`.
 """
 
+import threading
+import time
+
 import pytest
 from selenium.common.exceptions import (
     InvalidSessionIdException,
@@ -149,3 +152,114 @@ def test_campaign_fails_instead_of_hanging_when_browser_is_closed():
         "Campaign stopped: WhatsApp browser session was lost (was the browser closed?)"
     )
     assert result.current_contact is None
+
+
+# --- A3: browser access is serialised ----------------------------------------
+
+
+class ConcurrencyTrackingDriver(FakeDriver):
+    """Records the maximum number of driver calls in progress at once."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._guard = threading.Lock()
+        self._active = 0
+        self.max_active = 0
+
+    def _enter(self) -> None:
+        with self._guard:
+            self._active += 1
+            self.max_active = max(self.max_active, self._active)
+        threading.Event().wait(0.002)  # widen the window for overlaps (time.sleep is patched)
+
+    def _exit(self) -> None:
+        with self._guard:
+            self._active -= 1
+
+    def get(self, url: str) -> None:
+        self._enter()
+        try:
+            super().get(url)
+        finally:
+            self._exit()
+
+    def find_element(self, by: str, value: str) -> FakeElement:
+        self._enter()
+        try:
+            if "Chat list" in value:
+                return FakeElement()
+            return super().find_element(by, value)
+        finally:
+            self._exit()
+
+
+def test_concurrent_sends_connects_and_status_checks_never_overlap_on_the_driver():
+    driver = ConcurrencyTrackingDriver()
+    sender = sender_with(driver)
+    errors: list[BaseException] = []
+
+    def run(fn) -> None:
+        try:
+            for _ in range(10):
+                fn()
+        except BaseException as exc:  # noqa: BLE001 - surfaced via assertion below
+            errors.append(exc)
+
+    workers = [
+        threading.Thread(target=run, args=(lambda: sender.send(PHONE, "hi"),)),
+        threading.Thread(target=run, args=(lambda: sender.send(PHONE, "hello"),)),
+        threading.Thread(target=run, args=(sender.connect,)),
+        threading.Thread(target=run, args=(sender.is_connected,)),
+    ]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(timeout=10)
+
+    assert errors == []
+    assert driver.max_active == 1
+    assert len(driver.urls) == 20
+
+
+def test_status_check_does_not_wait_for_an_in_progress_send():
+    entered_get = threading.Event()
+    release_get = threading.Event()
+
+    class BlockingDriver(FakeDriver):
+        def get(self, url: str) -> None:
+            entered_get.set()
+            release_get.wait(timeout=5)
+            super().get(url)
+
+        def find_element(self, by: str, value: str) -> FakeElement:
+            if "Chat list" in value:
+                return FakeElement()
+            return super().find_element(by, value)
+
+    sender = sender_with(BlockingDriver())
+    assert sender.is_connected() is True  # establishes the last known state
+
+    sending = threading.Thread(target=sender.send, args=(PHONE, "hi"))
+    sending.start()
+    assert entered_get.wait(timeout=5)
+
+    started = time.monotonic()
+    result = sender.is_connected()
+    elapsed = time.monotonic() - started
+
+    release_get.set()
+    sending.join(timeout=5)
+
+    assert result is True  # cached state, not a fresh browser query
+    assert elapsed < 0.5
+
+
+def test_lost_session_updates_last_known_connection_state():
+    driver = FakeDriver(alive=False, get_error=WebDriverException("gone"))
+    sender = sender_with(driver)
+    sender._last_known_connected = True
+
+    with pytest.raises(FatalSendError):
+        sender.send(PHONE, "hi")
+
+    assert sender._last_known_connected is False
