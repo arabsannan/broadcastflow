@@ -59,6 +59,38 @@ def test_parse_contacts_file_detects_duplicates_after_e164_normalization():
     assert contacts[1].error == "Duplicate phone number"
 
 
+def test_invalid_row_does_not_claim_its_number_for_duplicate_detection():
+    """Regression (A5): a nameless row used to 'reserve' its number, so a later
+    valid row with the same number was wrongly rejected as a duplicate."""
+    csv_content = (
+        "name,number\n"
+        ",+14155552671\n"
+        "Alice,+14155552671\n"
+    )
+
+    contacts = parse_contacts_file("contacts.csv", csv_content.encode("utf-8"))
+
+    assert (contacts[0].valid, contacts[0].error) == (False, "Missing name")
+    assert (contacts[1].name, contacts[1].valid, contacts[1].error) == ("Alice", True, None)
+
+
+def test_duplicate_is_reported_against_the_first_valid_row():
+    csv_content = (
+        "name,number\n"
+        "Alice,+14155552671\n"
+        ",+14155552671\n"
+        "Bob,+14155552671\n"
+    )
+
+    contacts = parse_contacts_file("contacts.csv", csv_content.encode("utf-8"))
+
+    assert [(c.valid, c.error) for c in contacts] == [
+        (True, None),
+        (False, "Duplicate phone number"),
+        (False, "Duplicate phone number"),
+    ]
+
+
 def test_parse_contacts_file_flags_missing_name():
     csv_content = (
         "name,number\n"

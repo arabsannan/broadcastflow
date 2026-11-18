@@ -46,11 +46,13 @@ def parse_contacts_file(filename: str, file_bytes: bytes) -> list[Contact]:
     )
         if is_valid and normalized in seen_numbers:
             is_valid, err = False, "Duplicate phone number"
-        elif is_valid:
-            seen_numbers.add(normalized)
-
-        if is_valid and not raw_name:
+        elif is_valid and not raw_name:
             is_valid, err = False, "Missing name"
+
+        # Only a fully valid row reserves its number; an invalid row must
+        # not cause a later valid row with the same number to be rejected.
+        if is_valid:
+            seen_numbers.add(normalized)
 
         contacts.append(
             Contact(
