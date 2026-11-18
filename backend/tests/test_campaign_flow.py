@@ -8,7 +8,7 @@ import threading
 import pytest
 
 from app.models.schemas import Contact
-from app.senders import FatalSendError, SendError
+from app.senders import FatalSendError, SendError, SenderStatus
 from app.senders.dry_run import DryRunSender
 from app.services import campaign_service
 
@@ -31,11 +31,14 @@ class RecordingSender:
         self.attempted: list[str] = []
         self.sent: list[tuple[str, str]] = []
 
-    def connect(self) -> bool:
-        return True
+    def connect(self) -> None:
+        pass
 
-    def is_connected(self) -> bool:
-        return True
+    def disconnect(self) -> None:
+        pass
+
+    def status(self) -> SenderStatus:
+        return SenderStatus("connected", "Connected")
 
     def send(self, phone: str, message: str) -> None:
         self.attempted.append(phone)
@@ -172,10 +175,12 @@ def test_full_campaign_workflow_through_the_api(client):
     assert preview.status_code == 200
     assert [i["rendered_message"] for i in preview.json()["items"]] == ["Hi Alice", "Hi Carol"]
 
-    assert client.get("/api/whatsapp/status").json()["connected"] is False
+    assert client.get("/api/whatsapp/status").json()["state"] == "disconnected"
     connect = client.post("/api/whatsapp/connect")
-    assert connect.json() == {"connected": True, "message": "Connected to WhatsApp Web"}
-    assert client.get("/api/whatsapp/status").json()["connected"] is True
+    assert connect.status_code == 202
+    assert connect.json()["state"] == "connected"  # the dry-run sender connects instantly
+    status = client.get("/api/whatsapp/status").json()
+    assert (status["state"], status["connected"]) == ("connected", True)
 
     created = client.post(
         "/api/campaigns", json={"session_id": session_id, "template": "Hi {{name}}", "name": "Demo"}

@@ -10,7 +10,10 @@ send) so the full campaign workflow behaves the same way.
 import random
 import time
 
-from app.senders.base import FatalSendError, SendError
+from app.senders.base import FatalSendError, SendError, SenderStatus
+
+DRY_RUN_CONNECTED = SenderStatus("connected", "Connected (dry run: no real messages are sent)")
+DRY_RUN_DISCONNECTED = SenderStatus("disconnected", "Not connected. Click Connect to start.")
 
 
 class DryRunSender:
@@ -30,12 +33,14 @@ class DryRunSender:
         self._rng = rng or random.Random()
         self._connected = False
 
-    def connect(self) -> bool:
-        self._connected = True
-        return True
+    def connect(self) -> None:
+        self._connected = True  # connects instantly; no QR scan to simulate
 
-    def is_connected(self) -> bool:
-        return self._connected
+    def disconnect(self) -> None:
+        self._connected = False
+
+    def status(self) -> SenderStatus:
+        return DRY_RUN_CONNECTED if self._connected else DRY_RUN_DISCONNECTED
 
     def send(self, phone: str, message: str) -> None:
         if not self._connected:
