@@ -95,6 +95,8 @@ async def create_campaign(
         campaign = campaign_service.create_campaign(payload.session_id, payload.name)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except campaign_service.CampaignAlreadyRunningError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     background_tasks.add_task(
         campaign_service.run_campaign, campaign.id, payload.session_id, payload.template, sender
