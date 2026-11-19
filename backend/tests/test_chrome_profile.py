@@ -68,7 +68,9 @@ def test_relative_profile_path_is_anchored_to_backend():
 
 
 def test_absolute_profile_path_is_kept(tmp_path):
-    assert Settings(_env_file=None, chrome_profile_path=str(tmp_path)).chrome_profile_path == tmp_path
+    assert (
+        Settings(_env_file=None, chrome_profile_path=str(tmp_path)).chrome_profile_path == tmp_path
+    )
 
 
 class _FakeChrome:

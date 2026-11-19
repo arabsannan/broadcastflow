@@ -6,7 +6,7 @@ contract (what JSON looks like) can be reviewed in one place, without
 wading through business logic.
 """
 
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -22,7 +22,7 @@ class Contact(BaseModel):
     name: str
     phone: str
     valid: bool
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class UploadResponse(BaseModel):
@@ -52,7 +52,7 @@ class PreviewResponse(BaseModel):
 class CampaignCreateRequest(BaseModel):
     session_id: UploadId
     template: Template
-    name: Optional[str] = Field(default=None, max_length=MAX_CAMPAIGN_NAME_LENGTH)
+    name: str | None = Field(default=None, max_length=MAX_CAMPAIGN_NAME_LENGTH)
 
 
 class CampaignStatus(BaseModel):
@@ -62,9 +62,9 @@ class CampaignStatus(BaseModel):
     total: int
     sent: int
     failed: int
-    current_contact: Optional[str] = None
+    current_contact: str | None = None
     created_at: str
-    last_error: Optional[str] = None
+    last_error: str | None = None
 
 
 class WhatsAppStatus(BaseModel):

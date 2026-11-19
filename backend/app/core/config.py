@@ -51,9 +51,7 @@ class Settings(BaseSettings):
 
     # Local network protection (see core/security.py). Host names the API
     # answers to; anything else is refused (DNS-rebinding protection).
-    allowed_hosts: list[str] = Field(
-        default=["localhost", "127.0.0.1", "::1"], min_length=1
-    )
+    allowed_hosts: list[str] = Field(default=["localhost", "127.0.0.1", "::1"], min_length=1)
     # Accept connections that arrive on a non-loopback interface. Leave this
     # off: there is no authentication, so anyone who can reach the port could
     # send messages from your WhatsApp account.

@@ -14,14 +14,14 @@ from app.core.errors import PayloadTooLargeError
 from app.models.schemas import (
     CampaignCreateRequest,
     CampaignStatus,
+    PreviewItem,
     PreviewRequest,
     PreviewResponse,
-    PreviewItem,
     UploadResponse,
     WhatsAppStatus,
 )
 from app.senders import MessageSender, SenderStatus, get_sender
-from app.services import campaign_service, template_service, contact_import_service
+from app.services import campaign_service, contact_import_service, template_service
 
 router = APIRouter(prefix="/api")
 

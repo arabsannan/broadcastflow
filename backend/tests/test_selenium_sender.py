@@ -19,8 +19,7 @@ from selenium.webdriver.common.keys import Keys
 
 from app.core.config import settings
 from app.models.schemas import Contact
-from app.senders import FatalSendError, SendError
-from app.senders import selenium_whatsapp
+from app.senders import FatalSendError, SendError, selenium_whatsapp
 from app.senders.selenium_whatsapp import (
     AWAITING_QR,
     BROWSER_CLOSED,
@@ -88,7 +87,9 @@ class FakeDriver:
 @pytest.fixture(autouse=True)
 def fast_selenium(monkeypatch):
     """Remove real waits so tests run instantly."""
-    monkeypatch.setattr(SeleniumWhatsAppSender, "_dismiss_continue_to_chat_popup", lambda self: None)
+    monkeypatch.setattr(
+        SeleniumWhatsAppSender, "_dismiss_continue_to_chat_popup", lambda self: None
+    )
     monkeypatch.setattr(selenium_whatsapp, "MESSAGE_BOX_TIMEOUT_SECONDS", 0.05)
     monkeypatch.setattr(settings, "message_delay_seconds", 0)
     monkeypatch.setattr(selenium_whatsapp.time, "sleep", lambda _seconds: None)
@@ -153,11 +154,13 @@ def test_browser_dying_mid_send_is_fatal():
 
 def test_campaign_fails_instead_of_hanging_when_browser_is_closed():
     """Regression for the audit finding: a dead browser left campaigns 'running' forever."""
-    session_id = campaign_service.store_session(
-        [Contact(name="Alice", phone=PHONE, valid=True)]
+    session_id = campaign_service.store_session([Contact(name="Alice", phone=PHONE, valid=True)])
+    campaign = campaign_service.create_campaign(
+        session_id, "Hi {{name}}", connected_sender(), name="Test"
     )
-    campaign = campaign_service.create_campaign(session_id, "Hi {{name}}", connected_sender(), name="Test")
-    sender = sender_with(FakeDriver(alive=False, get_error=WebDriverException("invalid session id")))
+    sender = sender_with(
+        FakeDriver(alive=False, get_error=WebDriverException("invalid session id"))
+    )
 
     campaign_service.run_campaign(campaign.id, session_id, "Hi {{name}}", sender)
 

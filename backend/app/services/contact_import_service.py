@@ -11,7 +11,7 @@ import pandas as pd
 from app.core.config import settings
 from app.core.errors import InvalidInputError
 from app.models.schemas import Contact
-from app.utils.validators import normalize_phone, validate_phone, validate_columns
+from app.utils.validators import normalize_phone, validate_columns, validate_phone
 
 logger = logging.getLogger(__name__)
 
@@ -52,14 +52,10 @@ def parse_contacts_file(filename: str, file_bytes: bytes) -> list[Contact]:
     for _, row in df.iterrows():
         raw_name = str(row.get(name_col, "")).strip()
         raw_number = row.get(number_col, "")
-      
+
         is_valid, err = validate_phone(raw_number)
-        
-        normalized = (
-        normalize_phone(raw_number)
-        if is_valid
-        else str(raw_number).strip()
-    )
+
+        normalized = normalize_phone(raw_number) if is_valid else str(raw_number).strip()
         if is_valid and normalized in seen_numbers:
             is_valid, err = False, "Duplicate phone number"
         elif is_valid and not raw_name:

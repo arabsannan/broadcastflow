@@ -28,7 +28,6 @@ import threading
 import time
 import urllib.parse
 from pathlib import Path
-from typing import Optional
 
 from selenium import webdriver
 from selenium.common.exceptions import TimeoutException
@@ -90,10 +89,10 @@ class SeleniumWhatsAppSender:
     """
 
     def __init__(self) -> None:
-        self._driver: Optional[webdriver.Chrome] = None
+        self._driver: webdriver.Chrome | None = None
         self._browser_lock = threading.RLock()
         self._connect_lock = threading.Lock()
-        self._connect_thread: Optional[threading.Thread] = None
+        self._connect_thread: threading.Thread | None = None
         self._status: SenderStatus = DISCONNECTED
 
     # --- Connection lifecycle -----------------------------------------------
@@ -251,7 +250,7 @@ class SeleniumWhatsAppSender:
         try:
             message_box = WebDriverWait(self._driver, MESSAGE_BOX_TIMEOUT_SECONDS).until(
                 EC.presence_of_element_located(
-                      (By.XPATH, "//div[@data-testid='conversation-compose-box-input']")
+                    (By.XPATH, "//div[@data-testid='conversation-compose-box-input']")
                 )
             )
         except TimeoutException as exc:
@@ -272,9 +271,7 @@ class SeleniumWhatsAppSender:
         """
         try:
             continue_button = WebDriverWait(self._driver, 5).until(
-                EC.element_to_be_clickable(
-                    (By.XPATH, "//a[contains(text(), 'Continue to Chat')]")
-                )
+                EC.element_to_be_clickable((By.XPATH, "//a[contains(text(), 'Continue to Chat')]"))
             )
             continue_button.click()
         except Exception:  # noqa: BLE001 - popup didn't appear, that's fine

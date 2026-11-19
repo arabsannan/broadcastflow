@@ -21,38 +21,61 @@ CSV = "name,number\nAlice,+14155552671\n"
 
 
 def _upload(client) -> str:
-    return client.post(
-        "/api/upload", files={"file": ("contacts.csv", CSV, "text/csv")}
-    ).json()["session_id"]
+    return client.post("/api/upload", files={"file": ("contacts.csv", CSV, "text/csv")}).json()[
+        "session_id"
+    ]
 
 
 @pytest.mark.parametrize(
     ("method", "path", "kwargs", "status", "code", "detail"),
     [
         (
-            "post", "/api/preview", {"json": {"session_id": "missing", "template": "Hi"}},
-            404, "upload_not_found", "Unknown upload. Please upload your contacts again.",
+            "post",
+            "/api/preview",
+            {"json": {"session_id": "missing", "template": "Hi"}},
+            404,
+            "upload_not_found",
+            "Unknown upload. Please upload your contacts again.",
         ),
         (
-            "post", "/api/campaigns", {"json": {"session_id": "missing", "template": "Hi"}},
-            404, "upload_not_found", "Unknown upload. Please upload your contacts again.",
+            "post",
+            "/api/campaigns",
+            {"json": {"session_id": "missing", "template": "Hi"}},
+            404,
+            "upload_not_found",
+            "Unknown upload. Please upload your contacts again.",
         ),
         (
-            "get", "/api/campaigns/missing", {},
-            404, "campaign_not_found", "Campaign not found.",
+            "get",
+            "/api/campaigns/missing",
+            {},
+            404,
+            "campaign_not_found",
+            "Campaign not found.",
         ),
         (
-            "post", "/api/upload", {"files": {"file": ("notes.txt", b"hello", "text/plain")}},
-            400, "unsupported_file_type",
+            "post",
+            "/api/upload",
+            {"files": {"file": ("notes.txt", b"hello", "text/plain")}},
+            400,
+            "unsupported_file_type",
             "Unsupported file type. Please upload a .csv or .xlsx file.",
         ),
         (
-            "post", "/api/upload", {"files": {"file": ("c.csv", b"name,email\nA,a@b.c\n", "text/csv")}},
-            400, "missing_columns", "Missing required column(s): number",
+            "post",
+            "/api/upload",
+            {"files": {"file": ("c.csv", b"name,email\nA,a@b.c\n", "text/csv")}},
+            400,
+            "missing_columns",
+            "Missing required column(s): number",
         ),
         (
-            "get", "/api/does-not-exist", {},
-            404, "not_found", "Not Found",
+            "get",
+            "/api/does-not-exist",
+            {},
+            404,
+            "not_found",
+            "Not Found",
         ),
     ],
 )
@@ -81,7 +104,9 @@ def test_conflicts_report_campaign_in_progress(client):
     campaign_service.create_campaign(session_id, "Hi {{name}}", connected_sender(), name="Active")
 
     for path in ("/api/whatsapp/disconnect", "/api/campaigns"):
-        payload = {"session_id": session_id, "template": "Hi"} if path.endswith("campaigns") else None
+        payload = (
+            {"session_id": session_id, "template": "Hi"} if path.endswith("campaigns") else None
+        )
         response = client.post(path, json=payload)
         assert response.status_code == 409, path
         assert response.json()["code"] == "campaign_in_progress", path

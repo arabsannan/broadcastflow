@@ -13,10 +13,9 @@ import logging
 import threading
 import uuid
 from datetime import datetime, timezone
-from typing import Optional
 
 from app.core.errors import ConflictError, InvalidInputError, NotFoundError
-from app.models.schemas import Contact, CampaignStatus
+from app.models.schemas import CampaignStatus, Contact
 from app.senders.base import FatalSendError, MessageSender, SendError
 from app.services import template_service
 
@@ -79,7 +78,7 @@ def _has_active_campaign_locked() -> bool:
 
 
 def create_campaign(
-    session_id: str, template: str, sender: MessageSender, name: Optional[str] = None
+    session_id: str, template: str, sender: MessageSender, name: str | None = None
 ) -> CampaignStatus:
     """Create a pending campaign, after checking it can actually be sent.
 
@@ -124,16 +123,14 @@ def create_campaign(
 
 def _validate_template(template: str) -> None:
     if not template.strip():
-        raise InvalidInputError(
-            "Write a message template before sending.", code="empty_template"
-        )
+        raise InvalidInputError("Write a message template before sending.", code="empty_template")
 
-    unknown = template_service.find_unknown_placeholders(
-        template, template_service.CONTACT_FIELDS
-    )
+    unknown = template_service.find_unknown_placeholders(template, template_service.CONTACT_FIELDS)
     if unknown:
         used = ", ".join(f"{{{{{field}}}}}" for field in unknown)
-        available = ", ".join(f"{{{{{field}}}}}" for field in sorted(template_service.CONTACT_FIELDS))
+        available = ", ".join(
+            f"{{{{{field}}}}}" for field in sorted(template_service.CONTACT_FIELDS)
+        )
         raise InvalidInputError(
             f"Your template uses fields your contacts don't have: {used}. "
             f"Available fields: {available}.",
@@ -153,9 +150,7 @@ def list_campaigns() -> list[CampaignStatus]:
     return sorted(campaigns, key=lambda c: c.created_at, reverse=True)
 
 
-def run_campaign(
-    campaign_id: str, session_id: str, template: str, sender: MessageSender
-) -> None:
+def run_campaign(campaign_id: str, session_id: str, template: str, sender: MessageSender) -> None:
     """
     Runs synchronously inside a FastAPI BackgroundTask. Updates the
     shared `_campaigns[campaign_id]` object as it goes, so the frontend

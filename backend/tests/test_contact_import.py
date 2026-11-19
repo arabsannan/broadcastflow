@@ -1,25 +1,23 @@
-import pytest
-import pandas as pd
 import io
+
+import pandas as pd
+import pytest
+
 from app.core.errors import InvalidInputError
 from app.services.contact_import_service import parse_contacts_file
 
 
 @pytest.fixture
 def sample_csv_bytes():
-    csv_content = (
-        "name,number\n"
-        "Alice,+14155552671\n"
-        "Bob,not-a-phone\n"
-        "Carol,+14155552671\n"
-    )
+    csv_content = "name,number\nAlice,+14155552671\nBob,not-a-phone\nCarol,+14155552671\n"
     return "contacts.csv", csv_content.encode("utf-8")
+
 
 def test_parse_contacts_file_validates_and_flags_duplicates(sample_csv_bytes):
     filename, file_bytes = sample_csv_bytes
 
     contacts = parse_contacts_file(filename, file_bytes)
-    
+
     assert len(contacts) == 3
 
     # Valid contact
@@ -40,12 +38,9 @@ def test_parse_contacts_file_validates_and_flags_duplicates(sample_csv_bytes):
     assert contacts[2].valid is False
     assert contacts[2].error == "Duplicate phone number"
 
+
 def test_parse_contacts_file_detects_duplicates_after_e164_normalization():
-    csv_content = (
-        "name,number\n"
-        'Alice,"+1 (415) 555-2671"\n'
-        "Bob,+14155552671\n"
-    )
+    csv_content = 'name,number\nAlice,"+1 (415) 555-2671"\nBob,+14155552671\n'
 
     contacts = parse_contacts_file(
         "contacts.csv",
@@ -63,11 +58,7 @@ def test_parse_contacts_file_detects_duplicates_after_e164_normalization():
 def test_invalid_row_does_not_claim_its_number_for_duplicate_detection():
     """Regression (A5): a nameless row used to 'reserve' its number, so a later
     valid row with the same number was wrongly rejected as a duplicate."""
-    csv_content = (
-        "name,number\n"
-        ",+14155552671\n"
-        "Alice,+14155552671\n"
-    )
+    csv_content = "name,number\n,+14155552671\nAlice,+14155552671\n"
 
     contacts = parse_contacts_file("contacts.csv", csv_content.encode("utf-8"))
 
@@ -76,12 +67,7 @@ def test_invalid_row_does_not_claim_its_number_for_duplicate_detection():
 
 
 def test_duplicate_is_reported_against_the_first_valid_row():
-    csv_content = (
-        "name,number\n"
-        "Alice,+14155552671\n"
-        ",+14155552671\n"
-        "Bob,+14155552671\n"
-    )
+    csv_content = "name,number\nAlice,+14155552671\n,+14155552671\nBob,+14155552671\n"
 
     contacts = parse_contacts_file("contacts.csv", csv_content.encode("utf-8"))
 
@@ -93,10 +79,7 @@ def test_duplicate_is_reported_against_the_first_valid_row():
 
 
 def test_parse_contacts_file_flags_missing_name():
-    csv_content = (
-        "name,number\n"
-        ",+14155552671\n"
-    )
+    csv_content = "name,number\n,+14155552671\n"
 
     contacts = parse_contacts_file(
         "contacts.csv",
@@ -111,10 +94,7 @@ def test_parse_contacts_file_flags_missing_name():
 
 
 def test_parse_contacts_file_flags_missing_phone():
-    csv_content = (
-        "name,number\n"
-        "Alice,\n"
-    )
+    csv_content = "name,number\nAlice,\n"
 
     contacts = parse_contacts_file(
         "contacts.csv",
@@ -131,10 +111,7 @@ def test_parse_contacts_file_flags_missing_phone():
 
 
 def test_parse_contacts_file_rejects_missing_number_column():
-    csv_content = (
-        "name,email\n"
-        "Alice,alice@example.com\n"
-    )
+    csv_content = "name,email\nAlice,alice@example.com\n"
 
     with pytest.raises(InvalidInputError) as exc_info:
         parse_contacts_file(
@@ -146,10 +123,7 @@ def test_parse_contacts_file_rejects_missing_number_column():
 
 
 def test_parse_contacts_file_rejects_missing_name_column():
-    csv_content = (
-        "number,email\n"
-        "+14155552671,alice@example.com\n"
-    )
+    csv_content = "number,email\n+14155552671,alice@example.com\n"
 
     with pytest.raises(InvalidInputError) as exc_info:
         parse_contacts_file(
@@ -161,10 +135,7 @@ def test_parse_contacts_file_rejects_missing_name_column():
 
 
 def test_parse_contacts_file_rejects_wrong_columns():
-    csv_content = (
-        "first_name,phone\n"
-        "Alice,+14155552671\n"
-    )
+    csv_content = "first_name,phone\nAlice,+14155552671\n"
 
     with pytest.raises(InvalidInputError):
         parse_contacts_file(

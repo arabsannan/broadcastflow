@@ -27,7 +27,9 @@ def _xlsx(rows: int) -> bytes:
 
 
 def _upload(client, filename: str, content: bytes):
-    return client.post("/api/upload", files={"file": (filename, content, "application/octet-stream")})
+    return client.post(
+        "/api/upload", files={"file": (filename, content, "application/octet-stream")}
+    )
 
 
 # --- File size -----------------------------------------------------------------
