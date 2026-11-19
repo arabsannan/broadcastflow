@@ -21,6 +21,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 ENV_FILE = BACKEND_DIR / ".env"
 
+# Chrome user-data folder used only for automation, so the WhatsApp login
+# persists without touching the user's own browser profile. Gitignored.
+DEFAULT_CHROME_PROFILE_DIR = BACKEND_DIR / ".chrome-profile"
+
 # Sending faster than this risks WhatsApp's spam detection.
 MIN_MESSAGE_DELAY_SECONDS = 1.0
 
@@ -38,7 +42,9 @@ class Settings(BaseSettings):
     max_upload_bytes: int = Field(default=2 * 1024 * 1024, gt=0)
     max_contacts: int = Field(default=5000, gt=0)
 
-    chrome_profile_path: str = ""
+    # Empty means the default dedicated folder; relative paths are resolved
+    # against the backend folder.
+    chrome_profile_path: Path = DEFAULT_CHROME_PROFILE_DIR
     whatsapp_headless: bool = False
     message_delay_seconds: float = Field(default=3.0, ge=MIN_MESSAGE_DELAY_SECONDS)
     frontend_origin: str = "http://localhost:5173"
@@ -52,6 +58,15 @@ class Settings(BaseSettings):
     # off: there is no authentication, so anyone who can reach the port could
     # send messages from your WhatsApp account.
     allow_remote: bool = False
+
+    @field_validator("chrome_profile_path", mode="before")
+    @classmethod
+    def _resolve_profile_path(cls, value: object) -> Path:
+        text = str(value).strip() if value is not None else ""
+        if not text:
+            return DEFAULT_CHROME_PROFILE_DIR
+        path = Path(text).expanduser()
+        return path if path.is_absolute() else BACKEND_DIR / path
 
     @field_validator("frontend_origin")
     @classmethod
