@@ -8,3 +8,6 @@ backend/.venv/
 # frontend
 frontend/node_modules/
 frontend/dist/
+
+# WhatsApp automation Chrome profile (login cookies)
+backend/.chrome-profile/

@@ -23,9 +23,11 @@ Design notes (read this before you touch WhatsApp DOM selectors):
 """
 
 import logging
+import re
 import threading
 import time
 import urllib.parse
+from pathlib import Path
 from typing import Optional
 
 from selenium import webdriver
@@ -43,6 +45,17 @@ logger = logging.getLogger(__name__)
 WHATSAPP_BASE_URL = "https://web.whatsapp.com"
 MESSAGE_BOX_TIMEOUT_SECONDS = 20
 CHAT_LIST_XPATH = "//div[@aria-label='Chat list']"
+
+# Where Chrome keeps a person's everyday profiles (Windows, macOS, Linux).
+MAIN_CHROME_PROFILE_MARKERS = (
+    ("google", "chrome", "user data"),
+    ("google", "chrome beta", "user data"),
+    ("chromium", "user data"),
+    ("application support", "google", "chrome"),
+    ("application support", "chromium"),
+    (".config", "google-chrome"),
+    (".config", "chromium"),
+)
 
 DISCONNECTED = SenderStatus("disconnected", "Not connected. Click Connect to open WhatsApp Web.")
 STARTING = SenderStatus("starting", "Opening WhatsApp Web…")
@@ -117,9 +130,15 @@ class SeleniumWhatsAppSender:
                 self._status = LAUNCH_FAILED
 
     def _launch_browser(self) -> webdriver.Chrome:
+        profile = settings.chrome_profile_path
+        if looks_like_main_chrome_profile(profile):
+            logger.warning(
+                "CHROME_PROFILE_PATH looks like your everyday Chrome profile. "
+                "Automation gets access to all its cookies and fails while Chrome "
+                "is open. Use a dedicated folder (leave it empty for the default)."
+            )
         options = webdriver.ChromeOptions()
-        if settings.chrome_profile_path:
-            options.add_argument(f"user-data-dir={settings.chrome_profile_path}")
+        options.add_argument(f"user-data-dir={profile}")
         if settings.whatsapp_headless:
             options.add_argument("--headless=new")
         options.add_argument("--start-maximized")
@@ -260,3 +279,13 @@ class SeleniumWhatsAppSender:
             continue_button.click()
         except Exception:  # noqa: BLE001 - popup didn't appear, that's fine
             pass
+
+
+def looks_like_main_chrome_profile(path: str | Path) -> bool:
+    """True if `path` is, or is inside, a browser's everyday Chrome profile folder."""
+    parts = [part.lower() for part in re.split(r"[\\/]+", str(path)) if part]
+    for marker in MAIN_CHROME_PROFILE_MARKERS:
+        size = len(marker)
+        if any(tuple(parts[i : i + size]) == marker for i in range(len(parts) - size + 1)):
+            return True
+    return False
