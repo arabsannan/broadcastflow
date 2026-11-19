@@ -5,14 +5,11 @@ Nothing here talks to pandas, Selenium, or the filesystem — that keeps
 these functions trivial to unit test on their own.
 """
 
-import re
-from typing import Optional
 import phonenumbers
 from phonenumbers import PhoneNumberFormat
 
 REQUIRED_COLUMNS = {"name", "number"}
 _EMPTY_PHONE_VALUES = {"", "nan", "n/a", "none"}
-
 
 
 def _clean_phone_input(raw: object) -> str:
@@ -23,6 +20,7 @@ def _clean_phone_input(raw: object) -> str:
         return ""
 
     return text
+
 
 def normalize_phone(raw: str) -> str:
     """Convert a valid international phone number to canonical E.164 format."""
@@ -38,7 +36,8 @@ def normalize_phone(raw: str) -> str:
         PhoneNumberFormat.E164,
     )
 
-def validate_phone(raw: str ) -> tuple[bool, str | None]:
+
+def validate_phone(raw: str) -> tuple[bool, str | None]:
     text = _clean_phone_input(raw)
 
     if not text:
@@ -58,7 +57,7 @@ def validate_phone(raw: str ) -> tuple[bool, str | None]:
     return True, None
 
 
-def validate_columns(columns: list[str]) -> Optional[str]:
+def validate_columns(columns: list[str]) -> str | None:
     """Return an error message if required columns are missing, else None."""
     lower_columns = {c.strip().lower() for c in columns}
     missing = REQUIRED_COLUMNS - lower_columns

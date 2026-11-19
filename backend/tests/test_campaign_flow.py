@@ -16,12 +16,7 @@ from tests.helpers import connected_sender
 ALICE = "+14155552671"
 CAROL = "+442083661177"
 
-CSV = (
-    "name,number\n"
-    "Alice,+14155552671\n"
-    "Bob,not-a-phone\n"
-    "Carol,+442083661177\n"
-)
+CSV = "name,number\nAlice,+14155552671\nBob,not-a-phone\nCarol,+442083661177\n"
 
 
 class RecordingSender:
@@ -56,7 +51,9 @@ def _start_campaign() -> tuple[str, str]:
             Contact(name="Carol", phone="+442083661177", valid=True),
         ]
     )
-    campaign = campaign_service.create_campaign(session_id, "Hi {{name}}", connected_sender(), name="Test")
+    campaign = campaign_service.create_campaign(
+        session_id, "Hi {{name}}", connected_sender(), name="Test"
+    )
     return campaign.id, session_id
 
 
@@ -72,7 +69,10 @@ def test_run_campaign_sends_rendered_messages_to_valid_contacts_only():
     assert sender.sent == [(ALICE, "Hi Alice"), (CAROL, "Hi Carol")]
     campaign = campaign_service.get_campaign(campaign_id)
     assert (campaign.status, campaign.total, campaign.sent, campaign.failed) == (
-        "completed", 2, 2, 0,
+        "completed",
+        2,
+        2,
+        0,
     )
     assert campaign.current_contact is None
     assert campaign.last_error is None
@@ -172,7 +172,9 @@ def test_full_campaign_workflow_through_the_api(client):
     assert (body["total"], body["valid_count"], body["invalid_count"]) == (3, 2, 1)
     session_id = body["session_id"]
 
-    preview = client.post("/api/preview", json={"session_id": session_id, "template": "Hi {{name}}"})
+    preview = client.post(
+        "/api/preview", json={"session_id": session_id, "template": "Hi {{name}}"}
+    )
     assert preview.status_code == 200
     assert [i["rendered_message"] for i in preview.json()["items"]] == ["Hi Alice", "Hi Carol"]
 
@@ -192,7 +194,10 @@ def test_full_campaign_workflow_through_the_api(client):
     # TestClient runs background tasks before returning, so the run is finished.
     campaign = client.get(f"/api/campaigns/{campaign_id}").json()
     assert (campaign["status"], campaign["sent"], campaign["failed"], campaign["total"]) == (
-        "completed", 2, 0, 2,
+        "completed",
+        2,
+        0,
+        2,
     )
     assert [c["id"] for c in client.get("/api/campaigns").json()] == [campaign_id]
 
@@ -278,10 +283,17 @@ def test_new_campaign_is_rejected_while_another_is_active():
     campaign_id, session_id = _start_campaign()  # pending, not yet run
 
     with pytest.raises(campaign_service.CampaignAlreadyRunningError):
-        campaign_service.create_campaign(session_id, "Hi {{name}}", connected_sender(), name="Second")
+        campaign_service.create_campaign(
+            session_id, "Hi {{name}}", connected_sender(), name="Second"
+        )
 
     campaign_service.run_campaign(campaign_id, session_id, "Hi", RecordingSender())
-    assert campaign_service.create_campaign(session_id, "Hi {{name}}", connected_sender(), name="After").status == "pending"
+    assert (
+        campaign_service.create_campaign(
+            session_id, "Hi {{name}}", connected_sender(), name="After"
+        ).status
+        == "pending"
+    )
 
 
 def test_failed_campaign_does_not_block_the_next_one():
@@ -289,13 +301,16 @@ def test_failed_campaign_does_not_block_the_next_one():
     sender = RecordingSender(errors={ALICE: FatalSendError("browser closed")})
     campaign_service.run_campaign(campaign_id, session_id, "Hi", sender)
 
-    assert campaign_service.create_campaign(session_id, "Hi {{name}}", connected_sender(), name="Retry").status == "pending"
+    assert (
+        campaign_service.create_campaign(
+            session_id, "Hi {{name}}", connected_sender(), name="Retry"
+        ).status
+        == "pending"
+    )
 
 
 def test_concurrent_create_requests_start_exactly_one_campaign():
-    session_id = campaign_service.store_session(
-        [Contact(name="Alice", phone=ALICE, valid=True)]
-    )
+    session_id = campaign_service.store_session([Contact(name="Alice", phone=ALICE, valid=True)])
     attempts = 10
     barrier = threading.Barrier(attempts)
     outcomes: list[str] = []
@@ -324,7 +339,9 @@ def test_api_returns_409_while_a_campaign_is_active(client):
     session_id = client.post(
         "/api/upload", files={"file": ("contacts.csv", CSV, "text/csv")}
     ).json()["session_id"]
-    campaign_service.create_campaign(session_id, "Hi {{name}}", connected_sender(), name="Already running")
+    campaign_service.create_campaign(
+        session_id, "Hi {{name}}", connected_sender(), name="Already running"
+    )
 
     response = client.post("/api/campaigns", json={"session_id": session_id, "template": "Hi"})
 

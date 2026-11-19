@@ -125,9 +125,7 @@ def test_unknown_host_is_refused(client, method):
 
 
 def test_foreign_origin_is_refused_even_with_client_header(client, dry_run_sender):
-    response = client.post(
-        "/api/whatsapp/connect", headers={"Origin": "https://evil.example"}
-    )
+    response = client.post("/api/whatsapp/connect", headers={"Origin": "https://evil.example"})
 
     assert response.status_code == 403
     assert response.json()["code"] == "origin_not_allowed"
@@ -146,9 +144,7 @@ def test_cors_preflight_allows_client_header_for_frontend_only(client):
         "Access-Control-Request-Headers": f"{CLIENT_HEADER},content-type",
     }
     ok = client.options("/api/campaigns", headers={"Origin": FRONTEND, **preflight})
-    evil = client.options(
-        "/api/campaigns", headers={"Origin": "https://evil.example", **preflight}
-    )
+    evil = client.options("/api/campaigns", headers={"Origin": "https://evil.example", **preflight})
 
     assert ok.status_code == 200
     assert ok.headers["access-control-allow-origin"] == FRONTEND
