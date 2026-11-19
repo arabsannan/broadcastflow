@@ -6,7 +6,12 @@ import type {
   WhatsAppStatus,
 } from "../types";
 
-const client = axios.create({ baseURL: "/api" });
+// The backend refuses state-changing requests without this header (CSRF
+// mitigation, see backend/app/core/security.py). Other websites can't add it.
+const client = axios.create({
+  baseURL: "/api",
+  headers: { "X-BroadcastFlow-Client": "web" },
+});
 
 export async function uploadContacts(file: File): Promise<UploadResponse> {
   const formData = new FormData();

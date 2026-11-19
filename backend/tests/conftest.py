@@ -6,6 +6,7 @@ from app.senders import factory
 from app.senders.dry_run import DryRunSender
 from app.senders.factory import get_sender
 from app.services import campaign_service
+from tests.helpers import make_client
 
 
 @pytest.fixture(autouse=True)
@@ -30,4 +31,4 @@ def dry_run_sender() -> DryRunSender:
 def client(dry_run_sender: DryRunSender) -> TestClient:
     """API client wired to an instant dry-run sender: no browser, no real sends."""
     app.dependency_overrides[get_sender] = lambda: dry_run_sender
-    return TestClient(app)
+    return make_client()
