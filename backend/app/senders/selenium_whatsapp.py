@@ -195,7 +195,7 @@ class SeleniumWhatsAppSender:
         if self._driver is None:
             return False
         try:
-            self._driver.window_handles  # cheap round-trip to the browser
+            _ = self._driver.window_handles  # cheap round-trip to the browser
             return True
         except Exception:  # noqa: BLE001 - any failure means the session is gone
             return False
@@ -269,6 +269,8 @@ class SeleniumWhatsAppSender:
         the conversation. Click it if it appears; do nothing if it doesn't
         (e.g. the number IS a saved contact, so the chat opens directly).
         """
+        if self._driver is None:
+            return
         try:
             continue_button = WebDriverWait(self._driver, 5).until(
                 EC.element_to_be_clickable((By.XPATH, "//a[contains(text(), 'Continue to Chat')]"))
