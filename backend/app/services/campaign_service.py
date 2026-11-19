@@ -12,7 +12,7 @@ built preemptively.
 import logging
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.models.schemas import CampaignStatus, Contact
@@ -109,13 +109,13 @@ def create_campaign(
         campaign_id = str(uuid.uuid4())
         status = CampaignStatus(
             id=campaign_id,
-            name=name or f"Campaign {datetime.now(timezone.utc).strftime('%b %d, %H:%M')}",
+            name=name or f"Campaign {datetime.now(UTC).strftime('%b %d, %H:%M')}",
             status="pending",
             total=len(valid_contacts),
             sent=0,
             failed=0,
             current_contact=None,
-            created_at=datetime.now(timezone.utc).isoformat(),
+            created_at=datetime.now(UTC).isoformat(),
         )
         _campaigns[campaign_id] = status
     return status

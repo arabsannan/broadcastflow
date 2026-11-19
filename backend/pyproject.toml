@@ -2,7 +2,7 @@
 # requirements*.txt; this file only configures tools.
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py313"
 line-length = 100
 
 [tool.ruff.lint]
@@ -15,7 +15,7 @@ select = ["E", "W", "F", "I", "B", "UP", "BLE"]
 "tests/**" = ["BLE001"]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.13"
 files = ["app"]
 plugins = ["pydantic.mypy"]
 strict = true
