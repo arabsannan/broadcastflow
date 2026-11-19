@@ -5,14 +5,12 @@ API behaviour of the WhatsApp connection endpoints (A4).
 import threading
 import time
 
-from fastapi.testclient import TestClient
 
 from app.core.config import settings
-from app.main import app
 from app.senders import get_sender
 from app.senders.selenium_whatsapp import SeleniumWhatsAppSender
 from app.services import campaign_service
-from tests.helpers import connected_sender
+from tests.helpers import connected_sender, make_client
 
 CSV = "name,number\nAlice,+14155552671\n"
 
@@ -40,7 +38,7 @@ def test_connect_returns_at_once_and_other_endpoints_stay_responsive(monkeypatch
 
     monkeypatch.setattr(settings, "sender", "selenium")
     monkeypatch.setattr(SeleniumWhatsAppSender, "_launch_browser", slow_launch)
-    client = TestClient(app)  # real factory wiring, no dependency override
+    client = make_client()  # real factory wiring, no dependency override
 
     try:
         started = time.monotonic()

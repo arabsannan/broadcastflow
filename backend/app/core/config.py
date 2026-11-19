@@ -13,8 +13,9 @@ the app at startup with a validation error naming the setting.
 
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -41,6 +42,34 @@ class Settings(BaseSettings):
     whatsapp_headless: bool = False
     message_delay_seconds: float = Field(default=3.0, ge=MIN_MESSAGE_DELAY_SECONDS)
     frontend_origin: str = "http://localhost:5173"
+
+    # Local network protection (see core/security.py). Host names the API
+    # answers to; anything else is refused (DNS-rebinding protection).
+    allowed_hosts: list[str] = Field(
+        default=["localhost", "127.0.0.1", "::1"], min_length=1
+    )
+    # Accept connections that arrive on a non-loopback interface. Leave this
+    # off: there is no authentication, so anyone who can reach the port could
+    # send messages from your WhatsApp account.
+    allow_remote: bool = False
+
+    @field_validator("frontend_origin")
+    @classmethod
+    def _check_origin(cls, value: str) -> str:
+        """A single exact origin: scheme://host[:port], no wildcard or path."""
+        parts = urlsplit(value)
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            raise ValueError("must be an origin like http://localhost:5173")
+        if parts.path not in ("", "/") or parts.query or parts.fragment or "*" in value:
+            raise ValueError("must be an origin only, without path or wildcard")
+        return f"{parts.scheme}://{parts.netloc}"
+
+    @field_validator("allowed_hosts")
+    @classmethod
+    def _check_hosts(cls, value: list[str]) -> list[str]:
+        if any(not host.strip() or "*" in host for host in value):
+            raise ValueError("host names must be non-empty and contain no wildcard")
+        return [host.strip() for host in value]
 
 
 settings = Settings()

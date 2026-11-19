@@ -4,12 +4,11 @@ import sys
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app.core.config import settings
-from app.main import app
 from app.senders import FatalSendError, MessageSender, SendError, factory, get_sender
 from app.senders.dry_run import DryRunSender
+from tests.helpers import make_client
 
 PHONE = "+14155552671"
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -145,7 +144,7 @@ def test_status_endpoint_uses_configured_selenium_sender_without_launching_chrom
     from app.senders.selenium_whatsapp import SeleniumWhatsAppSender
 
     monkeypatch.setattr(settings, "sender", "selenium")
-    client = TestClient(app)  # no dependency override: real factory wiring
+    client = make_client()  # no dependency override: real factory wiring
 
     response = client.get("/api/whatsapp/status")
 
