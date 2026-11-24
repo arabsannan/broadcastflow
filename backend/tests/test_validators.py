@@ -1,6 +1,7 @@
 import pytest
 
 from app.utils.validators import (
+    COUNTRY_CODE_REQUIRED,
     normalize_phone,
     validate_columns,
     validate_phone,
@@ -29,9 +30,49 @@ def test_validate_phone_rejects_empty_or_non_phone_values(phone):
     assert validate_phone(phone) == (False, "Missing phone number")
 
 
-@pytest.mark.parametrize("phone", ["14155552671", "0241234567", "555-123-4567"])
+@pytest.mark.parametrize(
+    ("phone", "expected_e164"),
+    [
+        # Excel drops the "+" from numbers typed into number cells.
+        ("233241234567", "+233241234567"),
+        ("14155552671", "+14155552671"),
+        ("442083661177", "+442083661177"),
+        ("2348031234567", "+2348031234567"),
+        ("233 24 123 4567", "+233241234567"),
+        ("1 (415) 555-2671", "+14155552671"),
+    ],
+)
+def test_international_numbers_without_plus_are_accepted(phone, expected_e164):
+    assert validate_phone(phone) == (True, None)
+    assert normalize_phone(phone) == expected_e164
+
+
+@pytest.mark.parametrize(
+    "phone",
+    [
+        "0241234567",  # local number with trunk 0: ambiguous
+        "00233241234567",  # starts with 0
+        "555-123-4567",  # 10 digits: too short to be read as international
+        "241234567",  # local Ghana number missing its 0; must not become Gabon (+241)
+        "2332412345670000",  # 16 digits: longer than E.164 allows
+        "233-24-ABC-4567",  # not digits
+        "not-a-phone",
+    ],
+)
 def test_validate_phone_requires_international_country_code(phone):
-    assert validate_phone(phone) == (False, "Country code required")
+    assert validate_phone(phone) == (False, COUNTRY_CODE_REQUIRED)
+
+
+@pytest.mark.parametrize(
+    ("phone", "error"),
+    [
+        ("99912345678", "Invalid phone number format"),  # +999 is no country code
+        ("23312345678", "Invalid phone number"),  # Ghana, but too few digits
+    ],
+)
+def test_digits_that_are_not_a_real_number_are_still_rejected(phone, error):
+    """International length alone isn't enough: the number must be valid."""
+    assert validate_phone(phone) == (False, error)
 
 
 def test_normalize_phone_rejects_invalid_number():
@@ -41,7 +82,7 @@ def test_normalize_phone_rejects_invalid_number():
 
 def test_normalize_phone_rejects_number_without_country_code():
     with pytest.raises(ValueError, match="Country code required"):
-        normalize_phone("14155552671")
+        normalize_phone("0241234567")
 
 
 @pytest.mark.parametrize(
