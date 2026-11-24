@@ -5,6 +5,7 @@ import pytest
 
 from app.core.errors import InvalidInputError
 from app.services.contact_import_service import parse_contacts_file
+from app.utils.validators import COUNTRY_CODE_REQUIRED
 
 
 @pytest.fixture
@@ -30,7 +31,7 @@ def test_parse_contacts_file_validates_and_flags_duplicates(sample_csv_bytes):
     assert contacts[1].name == "Bob"
     assert contacts[1].phone == "not-a-phone"
     assert contacts[1].valid is False
-    assert contacts[1].error == "Country code required"
+    assert contacts[1].error == COUNTRY_CODE_REQUIRED
 
     # Duplicate valid number
     assert contacts[2].name == "Carol"
@@ -180,3 +181,41 @@ def test_parse_contacts_file_reads_excel():
     assert contacts[0].phone == "+14155552671"
     assert contacts[0].valid is True
     assert contacts[0].error is None
+
+
+def _xlsx(rows: dict[str, list[object]]) -> bytes:
+    buffer = io.BytesIO()
+    pd.DataFrame(rows).to_excel(buffer, index=False)
+    return buffer.getvalue()
+
+
+def test_excel_number_cells_without_plus_are_read_as_international():
+    """Excel turns a typed `+233...` in a number cell into the integer 233..."""
+    file_bytes = _xlsx({"Name": ["Ama", "Kofi"], "Number": [233241234567, 14155552671]})
+
+    contacts = parse_contacts_file("contacts.xlsx", file_bytes)
+
+    assert [(c.phone, c.valid) for c in contacts] == [
+        ("+233241234567", True),
+        ("+14155552671", True),
+    ]
+
+
+def test_excel_local_numbers_are_still_rejected():
+    """Excel also drops the leading 0 of local numbers; those stay invalid."""
+    file_bytes = _xlsx({"Name": ["Ama"], "Number": [241234567]})
+
+    contact = parse_contacts_file("contacts.xlsx", file_bytes)[0]
+
+    assert contact.valid is False
+    assert contact.error == COUNTRY_CODE_REQUIRED
+
+
+def test_number_with_and_without_plus_are_duplicates():
+    csv = "Name,Number\nAma,+233241234567\nAma again,233241234567\n"
+
+    contacts = parse_contacts_file("contacts.csv", csv.encode("utf-8"))
+
+    assert contacts[0].valid is True
+    assert contacts[1].valid is False
+    assert contacts[1].error == "Duplicate phone number"
