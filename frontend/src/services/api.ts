@@ -15,9 +15,13 @@ const client = axios.create({
   headers: { "X-BroadcastFlow-Client": "web" },
 });
 
-export async function uploadContacts(file: File): Promise<UploadResponse> {
+export async function uploadContacts(
+  file: File,
+  defaultRegion?: string
+): Promise<UploadResponse> {
   const formData = new FormData();
   formData.append("file", file);
+  if (defaultRegion) formData.append("default_region", defaultRegion);
   const { data } = await client.post<UploadResponse>("/upload", formData);
   return data;
 }

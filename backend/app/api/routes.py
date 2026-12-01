@@ -7,7 +7,7 @@ exceptions, which `register_error_handlers` turns into responses.
 
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, Query, Response, UploadFile
 
 from app.core.config import settings
 from app.core.errors import PayloadTooLargeError
@@ -60,9 +60,15 @@ def _read_upload(file: UploadFile) -> bytes:
 # Plain `def`: parsing a spreadsheet is CPU-bound, so it runs in the threadpool
 # instead of blocking the event loop.
 @router.post("/upload", response_model=UploadResponse)
-def upload_contacts(file: UploadFile) -> UploadResponse:
+def upload_contacts(
+    file: UploadFile,
+    default_region: Annotated[str | None, Form(min_length=2, max_length=2)] = None,
+) -> UploadResponse:
+    """`default_region` (e.g. "GH") is used for numbers written without "+"."""
     file_bytes = _read_upload(file)
-    contacts = contact_import_service.parse_contacts_file(file.filename or "", file_bytes)
+    contacts = contact_import_service.parse_contacts_file(
+        file.filename or "", file_bytes, default_region
+    )
 
     import_id = import_service.save_import(file.filename or "", contacts)
     valid_count = sum(1 for c in contacts if c.valid)
