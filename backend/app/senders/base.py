@@ -61,9 +61,11 @@ class MessageSender(Protocol):
         """Current connection state. Must never block for long."""
         ...
 
-    def send(self, phone: str, message: str) -> None:
+    def send(self, phone: str, message: str) -> bool:
         """Send `message` to `phone` (E.164).
 
+        Returns True if the sender confirmed the message left (e.g. WhatsApp
+        showed a tick), False if it was sent but couldn't be confirmed.
         Raises `SendError` if this contact failed, or `FatalSendError` if
         the sender can no longer send at all. Must not raise anything else.
         """

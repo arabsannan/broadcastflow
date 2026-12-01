@@ -72,7 +72,7 @@ def _send_to_recipients(campaign_id: str, sender: MessageSender) -> bool:
         campaign_service.update_progress(campaign_id, current_contact=recipient.name)
         recipients.set_status(recipient.id, "sending")
         try:
-            sender.send(recipient.phone, recipient.message)
+            confirmed = sender.send(recipient.phone, recipient.message)
         except FatalSendError:
             recipients.set_status(recipient.id, "pending")  # not delivered: can be resumed
             raise
@@ -90,5 +90,5 @@ def _send_to_recipients(campaign_id: str, sender: MessageSender) -> bool:
             recipients.set_status(recipient.id, "unknown", campaign_service.UNKNOWN_OUTCOME)
             raise
         else:
-            recipients.set_status(recipient.id, "sent")
+            recipients.set_status(recipient.id, "sent" if confirmed else "sent_unconfirmed")
     return True

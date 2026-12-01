@@ -195,6 +195,7 @@ def _to_status(found: CampaignWithCounts) -> CampaignStatus:
         total=found.total,
         sent=found.sent,
         failed=found.failed,
+        unconfirmed=found.unconfirmed,
         current_contact=c.current_contact,
         created_at=c.created_at,
         last_error=c.last_error,

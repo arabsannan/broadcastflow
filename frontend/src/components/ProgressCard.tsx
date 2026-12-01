@@ -38,6 +38,11 @@ export function ProgressCard({ campaignId }: ProgressCardProps) {
 
       <div className="flex gap-4 mt-3 text-sm text-[var(--color-muted)]">
         <span>{data.sent} sent</span>
+        {data.unconfirmed > 0 && (
+          <span title="Sent, but WhatsApp didn't show a tick in time">
+            ({data.unconfirmed} unconfirmed)
+          </span>
+        )}
         {data.failed > 0 && <span className="text-[var(--color-danger)]">{data.failed} failed</span>}
         <span>{data.total} total</span>
       </div>
