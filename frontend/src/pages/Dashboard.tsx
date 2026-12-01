@@ -8,7 +8,8 @@ import {
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
 import { Badge } from "../components/ui/Badge";
-import { CampaignTable } from "../components/CampaignTable";
+import { CampaignTable, NO_CAMPAIGNS } from "../components/CampaignTable";
+import { QueryView } from "../components/ui/QueryView";
 
 const STATE_BADGE: Record<WhatsAppState, { label: string; tone: "signal" | "danger" | "muted" }> = {
   disconnected: { label: "Not connected", tone: "muted" },
@@ -60,7 +61,14 @@ export function Dashboard() {
       </Card>
 
       <Card eyebrow="Recent" title="Latest campaigns">
-        <CampaignTable campaigns={(campaigns.data ?? []).slice(0, 5)} />
+        <QueryView
+          query={campaigns}
+          noun="campaigns"
+          isEmpty={(list) => list.length === 0}
+          empty={NO_CAMPAIGNS}
+        >
+          {(list) => <CampaignTable campaigns={list.slice(0, 5)} />}
+        </QueryView>
       </Card>
     </div>
   );

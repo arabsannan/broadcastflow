@@ -6,15 +6,11 @@ interface CampaignTableProps {
   campaigns: CampaignStatus[];
 }
 
-export function CampaignTable({ campaigns }: CampaignTableProps) {
-  if (campaigns.length === 0) {
-    return (
-      <p className="text-sm text-[var(--color-muted)]">
-        No campaigns yet. Start one from "New Campaign".
-      </p>
-    );
-  }
+export const NO_CAMPAIGNS = 'No campaigns yet. Start one from "New Campaign".';
 
+/** The campaigns as a table. Loading, error and empty states are the
+ *  caller's job (see QueryView). */
+export function CampaignTable({ campaigns }: CampaignTableProps) {
   return (
     <table className="w-full text-sm">
       <thead>
