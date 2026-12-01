@@ -25,10 +25,13 @@ class Contact(BaseModel):
     phone: str
     valid: bool
     error: str | None = None
+    # Values of the file's other columns, keyed by normalised field name.
+    fields: dict[str, str] = Field(default_factory=dict)
 
 
 class UploadResponse(BaseModel):
     import_id: str
+    fields: list[str]  # every merge field the template can use, in column order
     total: int
     valid_count: int
     invalid_count: int
@@ -49,6 +52,8 @@ class PreviewItem(BaseModel):
 class PreviewResponse(BaseModel):
     items: list[PreviewItem]
     unknown_placeholders: list[str]
+    # Used fields that some valid contacts leave empty: field -> how many.
+    missing_values: dict[str, int] = Field(default_factory=dict)
 
 
 class CampaignCreateRequest(BaseModel):

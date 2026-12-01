@@ -11,9 +11,19 @@ import pandas as pd
 from app.core.config import settings
 from app.core.errors import InvalidInputError
 from app.models.schemas import Contact
-from app.utils.validators import normalize_phone, validate_columns, validate_phone
+from app.utils.validators import (
+    normalize_field_name,
+    normalize_phone,
+    validate_columns,
+    validate_phone,
+)
 
 logger = logging.getLogger(__name__)
+
+# Columns beyond Name and Number that become merge fields.
+MAX_EXTRA_COLUMNS = 50
+# Field names the Name and Number columns provide.
+_BUILT_IN_FIELDS = frozenset({"name", "phone"})
 
 
 def parse_contacts_file(filename: str, file_bytes: bytes) -> list[Contact]:
@@ -45,6 +55,7 @@ def parse_contacts_file(filename: str, file_bytes: bytes) -> list[Contact]:
     column_map = {c.strip().lower(): c for c in df.columns}
     name_col = column_map["name"]
     number_col = column_map["number"]
+    extra_columns = _extra_columns(list(df.columns), {name_col, number_col})
 
     contacts: list[Contact] = []
     seen_numbers: set[str] = set()
@@ -72,10 +83,40 @@ def parse_contacts_file(filename: str, file_bytes: bytes) -> list[Contact]:
                 phone=normalized,
                 valid=is_valid,
                 error=err,
+                fields={field: str(row[col]).strip() for field, col in extra_columns.items()},
             )
         )
 
     return contacts
+
+
+def _extra_columns(columns: list[str], used: set[str]) -> dict[str, str]:
+    """Map each other column's field name to the column, in file order.
+
+    Raises `InvalidInputError` if there are too many, or if two columns (or
+    a column and the built-in name/phone fields) would share a field name.
+    """
+    extra: dict[str, str] = {}
+    for column in columns:
+        if column in used:
+            continue
+        field = normalize_field_name(column)
+        if not field:
+            continue  # a header with no usable characters can't be a placeholder
+        if field in _BUILT_IN_FIELDS or field in extra:
+            raise InvalidInputError(
+                f'The column "{column}" would become {{{{{field}}}}}, which another column '
+                "already provides. Rename one of them.",
+                code="duplicate_columns",
+            )
+        extra[field] = column
+    if len(extra) > MAX_EXTRA_COLUMNS:
+        raise InvalidInputError(
+            f"The file has more than {MAX_EXTRA_COLUMNS} extra columns. "
+            "Remove the columns your message doesn't use.",
+            code="too_many_columns",
+        )
+    return extra
 
 
 def _read_dataframe(filename: str, file_bytes: bytes, max_rows: int) -> pd.DataFrame:
