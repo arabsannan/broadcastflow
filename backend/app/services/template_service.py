@@ -9,10 +9,47 @@ easier to reason about and safer than a full templating engine.
 import re
 from collections.abc import Set as AbstractSet
 
+from app.models.schemas import Contact
+
 PLACEHOLDER_PATTERN = re.compile(r"\{\{\s*(\w+)\s*\}\}")
 
-# Fields every contact provides to templates.
+# Fields every contact provides to templates, whatever else the file has.
 CONTACT_FIELDS = frozenset({"name", "phone"})
+BUILT_IN_FIELDS = ("name", "phone")  # in display order
+
+
+def contact_values(contact: Contact) -> dict[str, str]:
+    """Every value a template can use for this contact."""
+    return {**contact.fields, "name": contact.name, "phone": contact.phone}
+
+
+def available_fields(contacts: list[Contact]) -> list[str]:
+    """name, phone, then the file's other columns in their original order."""
+    extra = list(contacts[0].fields) if contacts else []
+    return [*BUILT_IN_FIELDS, *extra]
+
+
+def render_for(template: str, contact: Contact) -> str:
+    return render(template, contact_values(contact))
+
+
+def used_fields(template: str) -> list[str]:
+    """Distinct placeholder names used, lowercased, in order of first use."""
+    seen: dict[str, None] = {}
+    for match in PLACEHOLDER_PATTERN.finditer(template):
+        seen.setdefault(match.group(1).lower(), None)
+    return list(seen)
+
+
+def missing_value_counts(template: str, contacts: list[Contact]) -> dict[str, int]:
+    """For each known field the template uses, how many contacts leave it empty."""
+    values = [contact_values(c) for c in contacts]
+    counts: dict[str, int] = {}
+    for field in used_fields(template):
+        empty = sum(1 for v in values if field in v and not v[field].strip())
+        if empty:
+            counts[field] = empty
+    return counts
 
 
 def render(template: str, contact_fields: dict[str, str]) -> str:

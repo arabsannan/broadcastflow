@@ -64,6 +64,15 @@ export function PreviewCard({ importId, template }: PreviewCardProps) {
           Start typing a template above to see it rendered here.
         </p>
       )}
+      {mutation.data && Object.keys(mutation.data.missing_values).length > 0 && (
+        <p role="status" className="text-sm text-amber-700 mb-3">
+          Some contacts have no value for{" "}
+          {Object.entries(mutation.data.missing_values)
+            .map(([field, count]) => `{{${field}}} (${count})`)
+            .join(", ")}
+          . Their message will have a gap there.
+        </p>
+      )}
       {mutation.data && (
         <div className="flex flex-col gap-3">
           {mutation.data.items.map((item) => (

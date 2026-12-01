@@ -100,7 +100,7 @@ def create_campaign(
     contacts = import_service.get_import_contacts(import_id)
     valid_contacts = [c for c in contacts if c.valid]
 
-    _validate_template(template)
+    _validate_template(template, template_service.available_fields(contacts))
     if not valid_contacts:
         raise InvalidInputError(
             "None of the uploaded contacts are valid, so there is nobody to send to.",
@@ -145,25 +145,19 @@ def _insert_campaign(
 def _recipients_for(contacts: list[Contact], template: str) -> list[NewRecipient]:
     """Snapshot each contact with its message already filled in."""
     return [
-        NewRecipient(
-            name=c.name,
-            phone=c.phone,
-            message=template_service.render(template, {"name": c.name, "phone": c.phone}),
-        )
+        NewRecipient(name=c.name, phone=c.phone, message=template_service.render_for(template, c))
         for c in contacts
     ]
 
 
-def _validate_template(template: str) -> None:
+def _validate_template(template: str, fields: list[str]) -> None:
     if not template.strip():
         raise InvalidInputError("Write a message template before sending.", code="empty_template")
 
-    unknown = template_service.find_unknown_placeholders(template, template_service.CONTACT_FIELDS)
+    unknown = template_service.find_unknown_placeholders(template, set(fields))
     if unknown:
         used = ", ".join(f"{{{{{field}}}}}" for field in unknown)
-        available = ", ".join(
-            f"{{{{{field}}}}}" for field in sorted(template_service.CONTACT_FIELDS)
-        )
+        available = ", ".join(f"{{{{{field}}}}}" for field in fields)
         raise InvalidInputError(
             f"Your template uses fields your contacts don't have: {used}. "
             f"Available fields: {available}.",

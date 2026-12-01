@@ -11,6 +11,7 @@ import phonenumbers
 from phonenumbers import PhoneNumberFormat
 
 REQUIRED_COLUMNS = {"name", "number"}
+_NON_WORD = re.compile(r"\W+")
 _EMPTY_PHONE_VALUES = {"", "nan", "n/a", "none"}
 _FORMATTING_CHARACTERS = re.compile(r"[\s\-.()]")
 
@@ -87,6 +88,16 @@ def validate_phone(raw: str) -> tuple[bool, str | None]:
         return False, "Invalid phone number"
 
     return True, None
+
+
+def normalize_field_name(header: str) -> str:
+    """A column header as a template field: "Company Name" -> "company_name".
+
+    Lowercase, runs of anything other than letters, digits and "_" become
+    "_", and leading/trailing "_" are dropped, so every field works as a
+    `{{placeholder}}`.
+    """
+    return _NON_WORD.sub("_", str(header).strip().lower()).strip("_")
 
 
 def validate_columns(columns: list[str]) -> str | None:

@@ -69,6 +69,7 @@ def upload_contacts(file: UploadFile) -> UploadResponse:
 
     return UploadResponse(
         import_id=import_id,
+        fields=template_service.available_fields(contacts),
         total=len(contacts),
         valid_count=valid_count,
         invalid_count=len(contacts) - valid_count,
@@ -80,22 +81,21 @@ def upload_contacts(file: UploadFile) -> UploadResponse:
 def preview_template(payload: PreviewRequest) -> PreviewResponse:
     contacts = import_service.get_import_contacts(payload.import_id)
 
-    valid_contacts = [c for c in contacts if c.valid][:5]  # preview first 5 only
+    valid_contacts = [c for c in contacts if c.valid]
     items = [
         PreviewItem(
             name=c.name,
             phone=c.phone,
-            rendered_message=template_service.render(
-                payload.template, {"name": c.name, "phone": c.phone}
-            ),
+            rendered_message=template_service.render_for(payload.template, c),
         )
-        for c in valid_contacts
+        for c in valid_contacts[:5]  # preview the first 5 only
     ]
     unknown = template_service.find_unknown_placeholders(
-        payload.template, template_service.CONTACT_FIELDS
+        payload.template, set(template_service.available_fields(contacts))
     )
+    missing = template_service.missing_value_counts(payload.template, valid_contacts)
 
-    return PreviewResponse(items=items, unknown_placeholders=unknown)
+    return PreviewResponse(items=items, unknown_placeholders=unknown, missing_values=missing)
 
 
 # The WhatsApp routes are plain `def` so FastAPI runs them in its threadpool:

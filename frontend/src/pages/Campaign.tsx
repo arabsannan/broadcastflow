@@ -5,6 +5,7 @@ import { getErrorMessage } from "../lib/apiErrors";
 import type { UploadResponse } from "../types";
 import { UploadCard } from "../components/UploadCard";
 import { TemplateEditor } from "../components/TemplateEditor";
+import { DEFAULT_FIELDS } from "../lib/templateFields";
 import { PreviewCard } from "../components/PreviewCard";
 import { ProgressCard } from "../components/ProgressCard";
 import { Card } from "../components/ui/Card";
@@ -36,7 +37,11 @@ export function Campaign() {
       </div>
 
       <UploadCard onUploaded={(result) => { setUpload(result); setCampaignId(null); }} />
-      <TemplateEditor value={template} onChange={setTemplate} />
+      <TemplateEditor
+        value={template}
+        onChange={setTemplate}
+        fields={upload?.fields ?? DEFAULT_FIELDS}
+      />
       <PreviewCard importId={upload?.import_id ?? null} template={template} />
 
       {upload && (

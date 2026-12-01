@@ -6,10 +6,14 @@ export interface Contact {
   phone: string;
   valid: boolean;
   error: string | null;
+  /** Values of the file's other columns, keyed by field name. */
+  fields: Record<string, string>;
 }
 
 export interface UploadResponse {
   import_id: string;
+  /** Every merge field the template can use, in column order. */
+  fields: string[];
   total: number;
   valid_count: number;
   invalid_count: number;
@@ -25,6 +29,8 @@ export interface PreviewItem {
 export interface PreviewResponse {
   items: PreviewItem[];
   unknown_placeholders: string[];
+  /** Used fields that some valid contacts leave empty: field -> how many. */
+  missing_values: Record<string, number>;
 }
 
 export type CampaignRunStatus =
