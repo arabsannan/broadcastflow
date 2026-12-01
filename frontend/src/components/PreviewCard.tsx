@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { previewTemplate } from "../services/api";
+import { getErrorMessage } from "../lib/apiErrors";
 import type { PreviewItem } from "../types";
 import { Card } from "./ui/Card";
 
@@ -62,6 +63,11 @@ export function PreviewCard({ importId, template }: PreviewCardProps) {
       {!template.trim() && (
         <p className="text-sm text-[var(--color-muted)]">
           Start typing a template above to see it rendered here.
+        </p>
+      )}
+      {mutation.isError && (
+        <p role="alert" className="text-sm text-[var(--color-danger)] mb-3">
+          Couldn't preview the message. {getErrorMessage(mutation.error)}
         </p>
       )}
       {mutation.data && mutation.data.too_long > 0 && (
