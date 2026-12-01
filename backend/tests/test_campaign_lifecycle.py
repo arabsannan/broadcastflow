@@ -49,9 +49,9 @@ class CallbackSender(RecordingSender):
         super().__init__(errors)
         self.on_send = on_send
 
-    def send(self, phone: str, message: str) -> None:
+    def send(self, phone: str, message: str) -> bool:
         self.on_send(phone)
-        super().send(phone, message)
+        return super().send(phone, message)
 
 
 # --- status rules ----------------------------------------------------------------
@@ -360,11 +360,11 @@ class BlockingSender(RecordingSender):
         self.sending = threading.Event()
         self.release = threading.Event()
 
-    def send(self, phone: str, message: str) -> None:
+    def send(self, phone: str, message: str) -> bool:
         if not self.attempted:
             self.sending.set()
             assert self.release.wait(timeout=5)
-        super().send(phone, message)
+        return super().send(phone, message)
 
 
 def test_cancel_from_another_thread_stops_the_runner_after_the_current_send():

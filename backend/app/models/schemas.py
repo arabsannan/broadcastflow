@@ -70,8 +70,10 @@ class CampaignStatus(BaseModel):
     name: str
     status: CampaignRunStatus
     total: int
-    sent: int
+    sent: int  # every message that went out, confirmed or not
     failed: int
+    # Of `sent`: messages WhatsApp didn't visibly confirm (no tick seen).
+    unconfirmed: int = 0
     current_contact: str | None = None
     created_at: str
     last_error: str | None = None

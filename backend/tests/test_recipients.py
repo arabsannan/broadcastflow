@@ -143,7 +143,7 @@ def test_campaign_response_keeps_every_existing_field(client):
 
     campaign = client.get(f"/api/campaigns/{campaign_id}").json()
 
-    assert set(campaign) == {
+    assert set(campaign) >= {
         "id",
         "name",
         "status",
@@ -155,3 +155,28 @@ def test_campaign_response_keeps_every_existing_field(client):
         "last_error",
     }
     assert (campaign["total"], campaign["sent"], campaign["failed"]) == (4, 4, 0)
+
+
+class UnconfirmingSender(RecordingSender):
+    """Sends go out but WhatsApp never shows a tick for Kofi."""
+
+    def send(self, phone: str, message: str) -> bool:
+        super().send(phone, message)
+        return phone != "+233201234567"
+
+
+def test_unconfirmed_sends_are_recorded_and_counted_separately(client):
+    campaign_id = _campaign()
+
+    campaign_runner.run_campaign(campaign_id, UnconfirmingSender())
+
+    statuses = {r.name: r.status for r in recipients.list_for_campaign(campaign_id)}
+    assert statuses["Kofi"] == "sent_unconfirmed"
+    assert statuses["Ama"] == "sent"
+    campaign = client.get(f"/api/campaigns/{campaign_id}").json()
+    assert (campaign["status"], campaign["sent"], campaign["unconfirmed"], campaign["failed"]) == (
+        "completed",
+        4,
+        1,
+        0,
+    )

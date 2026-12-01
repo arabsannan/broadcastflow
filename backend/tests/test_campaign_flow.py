@@ -37,11 +37,12 @@ class RecordingSender:
     def status(self) -> SenderStatus:
         return SenderStatus("connected", "Connected")
 
-    def send(self, phone: str, message: str) -> None:
+    def send(self, phone: str, message: str) -> bool:
         self.attempted.append(phone)
         if phone in self.errors:
             raise self.errors[phone]
         self.sent.append((phone, message))
+        return True
 
 
 def _start_campaign() -> tuple[str, str]:

@@ -46,8 +46,11 @@ export interface CampaignStatus {
   name: string;
   status: CampaignRunStatus;
   total: number;
+  /** Every message that went out, confirmed or not. */
   sent: number;
   failed: number;
+  /** Of `sent`: messages WhatsApp didn't visibly confirm. */
+  unconfirmed: number;
   current_contact: string | null;
   created_at: string;
   last_error: string | null;

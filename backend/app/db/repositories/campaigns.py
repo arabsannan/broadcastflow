@@ -76,8 +76,9 @@ def has_active() -> bool:
 class CampaignWithCounts:
     campaign: CampaignRecord
     total: int
-    sent: int
+    sent: int  # confirmed + unconfirmed
     failed: int
+    unconfirmed: int
 
 
 # Counts are derived from recipient rows in the same query, so they always
@@ -86,14 +87,15 @@ _WITH_COUNTS = f"""
     SELECT {", ".join(f"c.{col.strip()}" for col in _COLUMNS.split(","))},
            COUNT(r.id) AS total,
            COALESCE(SUM(r.status IN ('sent', 'sent_unconfirmed')), 0) AS sent,
-           COALESCE(SUM(r.status = 'failed'), 0) AS failed
+           COALESCE(SUM(r.status = 'failed'), 0) AS failed,
+           COALESCE(SUM(r.status = 'sent_unconfirmed'), 0) AS unconfirmed
     FROM campaigns c LEFT JOIN recipients r ON r.campaign_id = c.id
 """
 
 
 def _with_counts(row: sqlite3.Row) -> CampaignWithCounts:
     data = dict(row)
-    counts = {key: int(data.pop(key)) for key in ("total", "sent", "failed")}
+    counts = {key: int(data.pop(key)) for key in ("total", "sent", "failed", "unconfirmed")}
     return CampaignWithCounts(campaign=CampaignRecord(**data), **counts)
 
 
