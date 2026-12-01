@@ -7,16 +7,21 @@ exceptions, which `register_error_handlers` turns into responses.
 
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, UploadFile
 
 from app.core.config import settings
 from app.core.errors import PayloadTooLargeError
 from app.models.schemas import (
+    DEFAULT_RECIPIENTS_PAGE,
+    MAX_RECIPIENTS_PAGE,
     CampaignCreateRequest,
     CampaignStatus,
     PreviewItem,
     PreviewRequest,
     PreviewResponse,
+    Recipient,
+    RecipientPage,
+    RecipientStatus,
     UploadResponse,
     WhatsAppStatus,
 )
@@ -127,17 +132,32 @@ def create_campaign(
     campaign = campaign_service.create_campaign(
         payload.import_id, payload.template, sender, name=payload.name
     )
-    background_tasks.add_task(
-        campaign_service.run_campaign, campaign.id, payload.import_id, payload.template, sender
-    )
+    background_tasks.add_task(campaign_service.run_campaign, campaign.id, sender)
     return campaign
 
 
+# Campaign reads query the database, so they are plain `def` (threadpool).
 @router.get("/campaigns", response_model=list[CampaignStatus])
-async def get_campaigns() -> list[CampaignStatus]:
+def get_campaigns() -> list[CampaignStatus]:
     return campaign_service.list_campaigns()
 
 
 @router.get("/campaigns/{campaign_id}", response_model=CampaignStatus)
-async def get_campaign(campaign_id: str) -> CampaignStatus:
+def get_campaign(campaign_id: str) -> CampaignStatus:
     return campaign_service.get_campaign(campaign_id)
+
+
+@router.get("/campaigns/{campaign_id}/recipients", response_model=RecipientPage)
+def get_campaign_recipients(
+    campaign_id: str,
+    status: RecipientStatus | None = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_RECIPIENTS_PAGE)] = DEFAULT_RECIPIENTS_PAGE,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> RecipientPage:
+    page, total = campaign_service.list_recipients(campaign_id, status, limit, offset)
+    return RecipientPage(
+        items=[Recipient(name=r.name, phone=r.phone, status=r.status, error=r.error) for r in page],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )

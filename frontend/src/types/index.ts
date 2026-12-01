@@ -53,3 +53,25 @@ export interface WhatsAppStatus {
   connected: boolean;
   message: string;
 }
+
+export type RecipientStatus =
+  | "pending"
+  | "sending"
+  | "sent"
+  | "sent_unconfirmed"
+  | "failed"
+  | "unknown";
+
+export interface Recipient {
+  name: string;
+  phone: string;
+  status: RecipientStatus;
+  error: string | null;
+}
+
+export interface RecipientPage {
+  items: Recipient[];
+  total: number;
+  limit: number;
+  offset: number;
+}

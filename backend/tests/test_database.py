@@ -178,7 +178,7 @@ def test_campaign_insert_get_update_list():
 
     old = campaigns.get("old")
     assert old is not None and old.status == "running" and old.current_contact == "Ama"
-    assert [c.id for c in campaigns.list_all()] == ["new", "old"]
+    assert [c.campaign.id for c in campaigns.list_with_counts()] == ["new", "old"]
     assert campaigns.get("missing") is None
 
 
@@ -213,9 +213,3 @@ def test_recipients_listing_filtering_and_counts():
     assert failed.error == "not on WhatsApp" and failed.message == "Hi R1"
     assert recipients.count_for_campaign("c1") == 5
     assert recipients.count_for_campaign("c1", "pending") == 3
-    assert recipients.status_counts() == {
-        "c1": {"sent": 1, "failed": 1, "pending": 3},
-        "c2": {"pending": 1},
-    }
-    assert recipients.status_counts(["c2"]) == {"c2": {"pending": 1}}
-    assert recipients.status_counts([]) == {}

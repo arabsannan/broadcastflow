@@ -2,6 +2,8 @@ import axios from "axios";
 import type {
   CampaignStatus,
   PreviewResponse,
+  RecipientPage,
+  RecipientStatus,
   UploadResponse,
   WhatsAppStatus,
 } from "../types";
@@ -61,5 +63,15 @@ export async function listCampaigns(): Promise<CampaignStatus[]> {
 
 export async function getCampaign(id: string): Promise<CampaignStatus> {
   const { data } = await client.get<CampaignStatus>(`/campaigns/${id}`);
+  return data;
+}
+
+export async function getCampaignRecipients(
+  id: string,
+  params: { status?: RecipientStatus; limit?: number; offset?: number } = {}
+): Promise<RecipientPage> {
+  const { data } = await client.get<RecipientPage>(`/campaigns/${id}/recipients`, {
+    params,
+  });
   return data;
 }
