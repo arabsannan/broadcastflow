@@ -24,7 +24,12 @@ from app.db.connection import transaction
 from app.db.repositories import campaigns, recipients
 from app.db.repositories.campaigns import CampaignRecord, CampaignState, CampaignWithCounts
 from app.db.repositories.recipients import NewRecipient, RecipientRecord, RecipientState
-from app.models.schemas import MAX_CAMPAIGN_NAME_LENGTH, CampaignStatus, Contact
+from app.models.schemas import (
+    MAX_CAMPAIGN_NAME_LENGTH,
+    MAX_MESSAGE_LENGTH,
+    CampaignStatus,
+    Contact,
+)
 from app.senders.base import MessageSender
 from app.services import import_service, template_service
 
@@ -106,8 +111,16 @@ def create_campaign(
             "None of the uploaded contacts are valid, so there is nobody to send to.",
             code="no_valid_contacts",
         )
+    people = _recipients_for(valid_contacts, template)
+    too_long = sum(1 for p in people if len(p.message) > MAX_MESSAGE_LENGTH)
+    if too_long:
+        raise InvalidInputError(
+            f"{too_long} message(s) would be longer than {MAX_MESSAGE_LENGTH:,} characters "
+            "once filled in. Shorten the template or the values it uses.",
+            code="message_too_long",
+        )
     _ensure_connected(sender)
-    return _insert_campaign(import_id, template, name, _recipients_for(valid_contacts, template))
+    return _insert_campaign(import_id, template, name, people)
 
 
 def _ensure_connected(sender: MessageSender) -> None:

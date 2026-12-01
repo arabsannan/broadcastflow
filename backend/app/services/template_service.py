@@ -9,7 +9,7 @@ easier to reason about and safer than a full templating engine.
 import re
 from collections.abc import Set as AbstractSet
 
-from app.models.schemas import Contact
+from app.models.schemas import MAX_MESSAGE_LENGTH, Contact
 
 PLACEHOLDER_PATTERN = re.compile(r"\{\{\s*(\w+)\s*\}\}")
 
@@ -72,3 +72,8 @@ def find_unknown_placeholders(template: str, known_fields: AbstractSet[str]) -> 
     known_lower = {f.lower() for f in known_fields}
     found = {m.group(1) for m in PLACEHOLDER_PATTERN.finditer(template)}
     return sorted(f for f in found if f.lower() not in known_lower)
+
+
+def count_too_long(template: str, contacts: list[Contact]) -> int:
+    """How many contacts' filled-in messages exceed MAX_MESSAGE_LENGTH."""
+    return sum(1 for c in contacts if len(render_for(template, c)) > MAX_MESSAGE_LENGTH)

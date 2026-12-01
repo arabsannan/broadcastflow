@@ -100,8 +100,11 @@ def preview_template(payload: PreviewRequest) -> PreviewResponse:
         payload.template, set(template_service.available_fields(contacts))
     )
     missing = template_service.missing_value_counts(payload.template, valid_contacts)
+    too_long = template_service.count_too_long(payload.template, valid_contacts)
 
-    return PreviewResponse(items=items, unknown_placeholders=unknown, missing_values=missing)
+    return PreviewResponse(
+        items=items, unknown_placeholders=unknown, missing_values=missing, too_long=too_long
+    )
 
 
 # The WhatsApp routes are plain `def` so FastAPI runs them in its threadpool:

@@ -137,7 +137,7 @@ def test_send_opens_deep_link_and_presses_enter():
     sender_with(driver).send(PHONE, "Hi Alice & co")
 
     assert driver.urls == [
-        "https://web.whatsapp.com/send?phone=+14155552671&text=Hi%20Alice%20%26%20co"
+        "https://web.whatsapp.com/send?phone=14155552671&text=Hi%20Alice%20%26%20co"
     ]
     assert driver.message_box.keys == [Keys.ENTER]
 
@@ -487,3 +487,22 @@ def test_broken_confirmation_selector_degrades_to_unconfirmed_not_failure():
 
     assert sender.send(PHONE, "hi") is False
     assert driver.message_box.keys == [Keys.ENTER]
+
+
+# --- C11: safe deep link ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("message", "encoded"),
+    [
+        ("Hi", "Hi"),
+        ("50% off + free & fast?", "50%25%20off%20%2B%20free%20%26%20fast%3F"),
+        ("Line 1\nLine 2", "Line%201%0ALine%202"),
+        ("✓ #1", "%E2%9C%93%20%231"),
+    ],
+)
+def test_deep_link_uses_digits_only_and_encodes_the_text(message, encoded):
+    url = selenium_whatsapp.deep_link("+233241234567", message)
+
+    assert url == f"https://web.whatsapp.com/send?phone=233241234567&text={encoded}"
+    assert "+" not in url.split("&text=")[0]
