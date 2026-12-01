@@ -152,7 +152,7 @@ def test_upload_id_must_be_a_sensible_length(client, import_id):
 
 
 def test_oversized_upload_is_never_read_past_the_limit(monkeypatch):
-    from app.api.routes import _read_upload
+    from app.api.imports import _read_upload
     from app.core.errors import PayloadTooLargeError
 
     class RecordingFile(io.BytesIO):

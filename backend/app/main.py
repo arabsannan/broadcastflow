@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import router
+from app.api import router
 from app.core.config import settings
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging, log_startup_configuration
@@ -51,8 +51,3 @@ app.add_middleware(
 app.add_middleware(LocalAccessMiddleware)
 
 app.include_router(router)
-
-
-@app.get("/api/health")
-async def health_check() -> dict[str, str]:
-    return {"status": "ok"}
