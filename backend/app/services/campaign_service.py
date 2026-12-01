@@ -215,6 +215,7 @@ def transition(campaign_id: str, to: CampaignState, **fields: str | None) -> Non
         if to not in ALLOWED_TRANSITIONS[record.status]:
             raise InvalidTransitionError(record.status, to)
         campaigns.update(campaign_id, status=to, **fields)
+    logger.info("Campaign %s: %s -> %s", campaign_id, record.status, to)
 
 
 def update_progress(campaign_id: str, **fields: str | None) -> None:

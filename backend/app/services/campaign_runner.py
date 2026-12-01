@@ -9,6 +9,7 @@ never resent automatically.
 
 import logging
 
+from app.core.logging import mask_phone, redact
 from app.db.repositories import recipients
 from app.db.repositories.campaigns import CampaignState
 from app.senders.base import FatalSendError, MessageSender, SendError
@@ -44,6 +45,7 @@ def run_campaign(campaign_id: str, sender: MessageSender) -> None:
         finished = _send_to_recipients(campaign_id, sender)
         final_status = "completed" if finished else "cancelled"
     except FatalSendError as exc:
+        logger.warning("Campaign %s stopped: %s", campaign_id, redact(str(exc)))
         last_error = f"Campaign stopped: {exc}"
     except Exception:
         logger.exception("Campaign %s stopped by an unexpected error", campaign_id)
@@ -75,6 +77,12 @@ def _send_to_recipients(campaign_id: str, sender: MessageSender) -> bool:
             recipients.set_status(recipient.id, "pending")  # not delivered: can be resumed
             raise
         except SendError as exc:
+            logger.warning(
+                "Campaign %s: send to %s failed: %s",
+                campaign_id,
+                mask_phone(recipient.phone),
+                redact(str(exc)),
+            )
             recipients.set_status(recipient.id, "failed", str(exc))
             campaign_service.update_progress(campaign_id, last_error=f"{recipient.phone}: {exc}")
         except BaseException:

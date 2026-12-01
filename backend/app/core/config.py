@@ -63,6 +63,15 @@ class Settings(BaseSettings):
     # send messages from your WhatsApp account.
     allow_remote: bool = False
 
+    # Detail of the app's own logs. Numbers are masked and message text is
+    # never logged, whatever the level.
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _upper_log_level(cls, value: object) -> object:
+        return value.strip().upper() if isinstance(value, str) else value
+
     @field_validator("chrome_profile_path", mode="before")
     @classmethod
     def _resolve_profile_path(cls, value: object) -> Path:
