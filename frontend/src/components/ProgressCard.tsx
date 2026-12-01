@@ -1,5 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
-import { getCampaign } from "../services/api";
+import { useCampaign } from "../hooks/useCampaigns";
 import { Card } from "./ui/Card";
 import { Badge } from "./ui/Badge";
 import { CAMPAIGN_STATUS_TONE } from "../lib/campaignStatus";
@@ -9,14 +8,7 @@ interface ProgressCardProps {
 }
 
 export function ProgressCard({ campaignId }: ProgressCardProps) {
-  const { data } = useQuery({
-    queryKey: ["campaign", campaignId],
-    queryFn: () => getCampaign(campaignId),
-    refetchInterval: (query) =>
-      query.state.data?.status === "running" || query.state.data?.status === "pending"
-        ? 1500
-        : false,
-  });
+  const { data } = useCampaign(campaignId);
 
   if (!data) return null;
 

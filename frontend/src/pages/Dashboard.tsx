@@ -1,6 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { connectWhatsApp, getWhatsAppStatus, listCampaigns } from "../services/api";
 import type { WhatsAppState } from "../types";
+import { useCampaigns } from "../hooks/useCampaigns";
+import {
+  CONNECTING_STATES,
+  useConnectWhatsApp,
+  useWhatsAppStatus,
+} from "../hooks/useWhatsAppStatus";
 import { Card } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
 import { Badge } from "../components/ui/Badge";
@@ -14,30 +18,15 @@ const STATE_BADGE: Record<WhatsAppState, { label: string; tone: "signal" | "dang
   error: { label: "Error", tone: "danger" },
 };
 
-const IN_PROGRESS: ReadonlySet<WhatsAppState> = new Set(["starting", "awaiting_qr"]);
-
 export function Dashboard() {
-  const queryClient = useQueryClient();
-
-  const status = useQuery({
-    queryKey: ["whatsapp-status"],
-    queryFn: getWhatsAppStatus,
-    // Poll quickly while a connection is being set up, so the QR login is
-    // picked up promptly; otherwise a relaxed interval is enough.
-    refetchInterval: (query) =>
-      query.state.data && IN_PROGRESS.has(query.state.data.state) ? 1000 : 5000,
-  });
-
-  const connect = useMutation({
-    mutationFn: connectWhatsApp,
-    onSuccess: (data) => queryClient.setQueryData(["whatsapp-status"], data),
-  });
+  const status = useWhatsAppStatus();
+  const connect = useConnectWhatsApp();
 
   const state = status.data?.state ?? "disconnected";
-  const connecting = connect.isPending || IN_PROGRESS.has(state);
+  const connecting = connect.isPending || CONNECTING_STATES.has(state);
   const badge = STATE_BADGE[state];
 
-  const campaigns = useQuery({ queryKey: ["campaigns"], queryFn: listCampaigns });
+  const campaigns = useCampaigns();
 
   return (
     <div className="flex flex-col gap-6 max-w-3xl">

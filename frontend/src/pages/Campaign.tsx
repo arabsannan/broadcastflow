@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { createCampaign } from "../services/api";
+import { useCreateCampaign } from "../hooks/useCampaigns";
 import { getErrorMessage } from "../lib/apiErrors";
 import type { UploadResponse } from "../types";
 import { UploadCard } from "../components/UploadCard";
@@ -16,10 +15,7 @@ export function Campaign() {
   const [template, setTemplate] = useState("Hi {{name}}, ");
   const [campaignId, setCampaignId] = useState<string | null>(null);
 
-  const send = useMutation({
-    mutationFn: () => createCampaign(upload!.import_id, template),
-    onSuccess: (campaign) => setCampaignId(campaign.id),
-  });
+  const send = useCreateCampaign();
 
   // Once a campaign has started for this upload, keep Send disabled so a
   // second click can't start a duplicate. Uploading a new file resets it.
@@ -50,7 +46,15 @@ export function Campaign() {
             <p className="text-sm text-[var(--color-muted)]">
               Ready to send to <span className="font-mono">{upload.valid_count}</span> recipients.
             </p>
-            <Button onClick={() => send.mutate()} disabled={!canSend || send.isPending}>
+            <Button
+              onClick={() =>
+                send.mutate(
+                  { importId: upload.import_id, template },
+                  { onSuccess: (campaign) => setCampaignId(campaign.id) }
+                )
+              }
+              disabled={!canSend || send.isPending}
+            >
               {send.isPending ? "Starting…" : alreadyStarted ? "Campaign started" : "Send campaign"}
             </Button>
           </div>
