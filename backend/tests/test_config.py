@@ -25,6 +25,7 @@ ENV_VARS = [
     "ALLOWED_HOSTS",
     "ALLOW_REMOTE",
     "DB_PATH",
+    "LOG_LEVEL",
 ]
 
 
