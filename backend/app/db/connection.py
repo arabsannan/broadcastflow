@@ -28,16 +28,21 @@ BUSY_TIMEOUT_MS = 5000
 _local = threading.local()
 _migrated_paths: set[Path] = set()
 _migrate_lock = threading.Lock()
+# Every open connection, so shutdown can close those owned by worker threads.
+_open_connections: set[sqlite3.Connection] = set()
+_open_lock = threading.Lock()
 
 
 def get_connection() -> sqlite3.Connection:
     """This thread's connection to `settings.db_path`, migrated to the latest schema."""
     path = Path(settings.db_path)
     cached: tuple[Path, sqlite3.Connection] | None = getattr(_local, "connection", None)
-    if cached is not None and cached[0] == path:
-        return cached[1]
     if cached is not None:
-        cached[1].close()
+        with _open_lock:
+            still_open = cached[1] in _open_connections
+        if still_open and cached[0] == path:
+            return cached[1]
+        _close(cached[1])  # a different database, or closed at shutdown
 
     connection = _open(path)
     _local.connection = (path, connection)
@@ -50,12 +55,24 @@ def get_connection() -> sqlite3.Connection:
 
 def _open(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(path, isolation_level=None, timeout=BUSY_TIMEOUT_MS / 1000)
+    # check_same_thread=False only so shutdown can close it from another
+    # thread; each connection is still used by the one thread that opened it.
+    connection = sqlite3.connect(
+        path, isolation_level=None, timeout=BUSY_TIMEOUT_MS / 1000, check_same_thread=False
+    )
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA journal_mode = WAL")
     connection.execute("PRAGMA foreign_keys = ON")
     connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
+    with _open_lock:
+        _open_connections.add(connection)
     return connection
+
+
+def _close(connection: sqlite3.Connection) -> None:
+    with _open_lock:
+        _open_connections.discard(connection)
+    connection.close()
 
 
 @contextmanager
@@ -105,11 +122,24 @@ def migrate(connection: sqlite3.Connection) -> int:
 
 
 def close_thread_connection() -> None:
-    """Close this thread's connection (tests and shutdown)."""
+    """Close this thread's connection (tests)."""
     cached = getattr(_local, "connection", None)
     if cached is not None:
-        cached[1].close()
+        _close(cached[1])
         _local.connection = None
+
+
+def close_all_connections() -> None:
+    """Close every connection, including those of worker threads (shutdown).
+
+    A thread whose connection was closed this way opens a new one on its
+    next `get_connection()`.
+    """
+    with _open_lock:
+        connections = list(_open_connections)
+        _open_connections.clear()
+    for connection in connections:
+        connection.close()
 
 
 def forget_migrated_paths() -> None:
