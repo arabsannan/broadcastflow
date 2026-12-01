@@ -213,3 +213,20 @@ def test_recipients_listing_filtering_and_counts():
     assert failed.error == "not on WhatsApp" and failed.message == "Hi R1"
     assert recipients.count_for_campaign("c1") == 5
     assert recipients.count_for_campaign("c1", "pending") == 3
+
+
+def test_close_all_connections_closes_worker_connections_and_reopens_on_use():
+    worker_connections: list[sqlite3.Connection] = []
+    worker = threading.Thread(target=lambda: worker_connections.append(get_connection()))
+    worker.start()
+    worker.join()
+    main = get_connection()
+
+    connection.close_all_connections()
+
+    for closed in (worker_connections[0], main):
+        with pytest.raises(sqlite3.ProgrammingError):
+            closed.execute("SELECT 1")
+    reopened = get_connection()
+    assert reopened is not main
+    assert reopened.execute("SELECT 1").fetchone()[0] == 1
