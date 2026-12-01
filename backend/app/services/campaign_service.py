@@ -7,9 +7,13 @@ through those rows, so what was previewed is what gets sent, and every
 recipient's outcome is recorded.
 
 Only one campaign may be pending or running at a time, because there is a
-single WhatsApp browser session.
+single WhatsApp browser session. Every status change goes through
+`transition()`, which enforces `ALLOWED_TRANSITIONS`. Sending itself lives
+in `campaign_runner`.
 """
 
+import csv
+import io
 import logging
 import threading
 import uuid
@@ -18,17 +22,45 @@ from datetime import UTC, datetime
 from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.db.connection import transaction
 from app.db.repositories import campaigns, recipients
-from app.db.repositories.campaigns import CampaignRecord, CampaignWithCounts
+from app.db.repositories.campaigns import CampaignRecord, CampaignState, CampaignWithCounts
 from app.db.repositories.recipients import NewRecipient, RecipientRecord, RecipientState
-from app.models.schemas import CampaignStatus, Contact
-from app.senders.base import FatalSendError, MessageSender, SendError
+from app.models.schemas import MAX_CAMPAIGN_NAME_LENGTH, CampaignStatus, Contact
+from app.senders.base import MessageSender
 from app.services import import_service, template_service
 
 logger = logging.getLogger(__name__)
 
-# Makes "is a campaign active?" and "create a new one" atomic within this
-# process. Never held while sending.
-_campaigns_lock = threading.Lock()
+# Makes "is a campaign active?" and "create/resume one" atomic within this
+# process, and serialises status changes. Never held while sending.
+_campaigns_lock = threading.RLock()
+
+# Which status changes are allowed. Resuming moves a stopped campaign back
+# to "pending", so the one-active-campaign rule still applies.
+ALLOWED_TRANSITIONS: dict[CampaignState, frozenset[CampaignState]] = {
+    "pending": frozenset({"running", "cancelled", "interrupted"}),
+    "running": frozenset({"completed", "failed", "cancelled", "interrupted"}),
+    "failed": frozenset({"pending"}),
+    "cancelled": frozenset({"pending"}),
+    "interrupted": frozenset({"pending", "cancelled"}),
+    "completed": frozenset(),
+}
+RESUMABLE: frozenset[CampaignState] = frozenset({"failed", "cancelled", "interrupted"})
+
+INTERRUPTED_MESSAGE = "Interrupted: the server stopped while this campaign was active."
+UNKNOWN_OUTCOME = (
+    "This send was interrupted, so it may have been delivered. It will not be resent automatically."
+)
+
+# Campaigns whose cancellation was requested while running; the runner
+# checks this between sends.
+_cancel_requested: set[str] = set()
+
+
+class InvalidTransitionError(ConflictError):
+    code = "invalid_campaign_transition"
+
+    def __init__(self, current: str, requested: str) -> None:
+        super().__init__(f"A {current} campaign can't be changed to {requested}.")
 
 
 class CampaignAlreadyRunningError(ConflictError):
@@ -74,12 +106,22 @@ def create_campaign(
             "None of the uploaded contacts are valid, so there is nobody to send to.",
             code="no_valid_contacts",
         )
+    _ensure_connected(sender)
+    return _insert_campaign(import_id, template, name, _recipients_for(valid_contacts, template))
+
+
+def _ensure_connected(sender: MessageSender) -> None:
     if not sender.status().connected:
         raise ConflictError(
             "WhatsApp is not connected. Connect WhatsApp from the Dashboard, then try again.",
             code="whatsapp_not_connected",
         )
 
+
+def _insert_campaign(
+    import_id: str | None, template: str, name: str | None, people: list[NewRecipient]
+) -> CampaignStatus:
+    """Store a pending campaign and its recipients, if no other campaign is active."""
     now = datetime.now(UTC)
     record = CampaignRecord(
         id=str(uuid.uuid4()),
@@ -96,7 +138,7 @@ def create_campaign(
             raise CampaignAlreadyRunningError("starting a new one")
         with transaction():
             campaigns.insert(record)
-            recipients.insert_many(record.id, _recipients_for(valid_contacts, template))
+            recipients.insert_many(record.id, people)
     return get_campaign(record.id)
 
 
@@ -165,54 +207,112 @@ def _to_status(found: CampaignWithCounts) -> CampaignStatus:
     )
 
 
-def run_campaign(campaign_id: str, sender: MessageSender) -> None:
-    """
-    Runs synchronously inside a FastAPI BackgroundTask, recording progress in
-    the database so the frontend can poll GET /api/campaigns/{id}.
+def transition(campaign_id: str, to: CampaignState, **fields: str | None) -> None:
+    """The only way a campaign's status changes (apart from startup recovery).
 
-    `sender` is whichever `MessageSender` the app is configured with;
-    this function never depends on a concrete implementation.
-
-    Always leaves the campaign in a terminal state: "completed" if every
-    recipient was attempted, otherwise "failed" (fatal sender error or any
-    unexpected exception). Recipients never reached stay "pending": they are
-    neither sent nor failed.
+    Raises `NotFoundError` for an unknown campaign and `InvalidTransitionError`
+    for a change `ALLOWED_TRANSITIONS` doesn't permit. Extra `fields`
+    (current_contact, last_error) are written in the same update.
     """
     with _campaigns_lock:
-        campaigns.update(campaign_id, status="running")
-
-    final_status = "failed"
-    last_error: str | None = None
-    try:
-        _send_to_recipients(campaign_id, sender)
-        final_status = "completed"
-    except FatalSendError as exc:
-        last_error = f"Campaign stopped: {exc}"
-    except Exception:
-        logger.exception("Campaign %s stopped by an unexpected error", campaign_id)
-        last_error = "Campaign stopped by an unexpected error. See server logs."
-    finally:
-        fields: dict[str, str | None] = {"status": final_status, "current_contact": None}
-        if last_error is not None:
-            fields["last_error"] = last_error
-        with _campaigns_lock:
-            campaigns.update(campaign_id, **fields)
+        record = campaigns.get(campaign_id)
+        if record is None:
+            raise NotFoundError("Campaign not found.", code="campaign_not_found")
+        if to not in ALLOWED_TRANSITIONS[record.status]:
+            raise InvalidTransitionError(record.status, to)
+        campaigns.update(campaign_id, status=to, **fields)
 
 
-def _send_to_recipients(campaign_id: str, sender: MessageSender) -> None:
-    """Send each pending recipient its stored message, recording the outcome.
+def update_progress(campaign_id: str, **fields: str | None) -> None:
+    """Record `current_contact` / `last_error` while sending (never the status)."""
+    if "status" in fields:
+        raise ValueError("Use transition() to change a campaign's status")
+    campaigns.update(campaign_id, **fields)
 
-    Per-recipient `SendError`s are recorded and sending continues;
-    `FatalSendError` and anything unexpected propagate to the caller.
-    """
-    for recipient in recipients.list_for_campaign(campaign_id, status="pending"):
-        campaigns.update(campaign_id, current_contact=recipient.name)
-        try:
-            sender.send(recipient.phone, recipient.message)
-        except FatalSendError:
-            raise
-        except SendError as exc:
-            recipients.set_status(recipient.id, "failed", str(exc))
-            campaigns.update(campaign_id, last_error=f"{recipient.phone}: {exc}")
+
+def cancel_campaign(campaign_id: str) -> CampaignStatus:
+    """Cancel a campaign. A running one stops before its next send."""
+    with _campaigns_lock:
+        status = get_campaign(campaign_id).status
+        if status == "running":
+            _cancel_requested.add(campaign_id)
         else:
-            recipients.set_status(recipient.id, "sent")
+            transition(campaign_id, "cancelled", current_contact=None)
+    return get_campaign(campaign_id)
+
+
+def cancel_requested(campaign_id: str) -> bool:
+    return campaign_id in _cancel_requested
+
+
+def clear_cancel_request(campaign_id: str) -> None:
+    _cancel_requested.discard(campaign_id)
+
+
+def resume_campaign(campaign_id: str, sender: MessageSender) -> CampaignStatus:
+    """Make a stopped campaign pending again; only `pending` recipients get sent.
+
+    Recipients already sent, failed or in an unknown state are never resent.
+    """
+    _ensure_connected(sender)
+    with _campaigns_lock:
+        current = get_campaign(campaign_id)
+        if current.status not in RESUMABLE:
+            raise InvalidTransitionError(current.status, "pending")
+        if recipients.count_for_campaign(campaign_id, "pending") == 0:
+            raise InvalidInputError(
+                "Every recipient of this campaign has already been attempted.",
+                code="nothing_to_resume",
+            )
+        if campaigns.has_active():
+            raise CampaignAlreadyRunningError("resuming another one")
+        transition(campaign_id, "pending", last_error=None)
+    return get_campaign(campaign_id)
+
+
+def retry_failed(campaign_id: str, sender: MessageSender) -> CampaignStatus:
+    """Create a new campaign that resends to this campaign's failed recipients."""
+    original = campaigns.get(campaign_id)
+    if original is None:
+        raise NotFoundError("Campaign not found.", code="campaign_not_found")
+    failed = recipients.list_for_campaign(campaign_id, status="failed")
+    if not failed:
+        raise InvalidInputError(
+            "This campaign has no failed recipients to retry.", code="no_failed_recipients"
+        )
+    _ensure_connected(sender)
+    people = [NewRecipient(name=r.name, phone=r.phone, message=r.message) for r in failed]
+    name = f"Retry: {original.name}"[:MAX_CAMPAIGN_NAME_LENGTH]
+    return _insert_campaign(original.import_id, original.template, name, people)
+
+
+def recover_interrupted_campaigns() -> int:
+    """Startup: campaigns left pending/running by a stopped server become
+    interrupted, and recipients caught mid-send become unknown."""
+    with _campaigns_lock, transaction():
+        count = campaigns.interrupt_active(INTERRUPTED_MESSAGE)
+        recipients.mark_sending_unknown(UNKNOWN_OUTCOME)
+    if count:
+        logger.warning("Marked %d campaign(s) interrupted after a restart", count)
+    return count
+
+
+# Cells starting with these are run as formulas by spreadsheet apps.
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _safe_cell(value: str | None) -> str:
+    text = value or ""
+    return "'" + text if text.startswith(_FORMULA_PREFIXES) else text
+
+
+def export_csv(campaign_id: str) -> str:
+    """Every recipient's outcome as CSV (name, phone, status, error)."""
+    get_campaign(campaign_id)
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(["name", "phone", "status", "error"])
+    for r in recipients.list_for_campaign(campaign_id):
+        # The phone is a validated E.164 number; free text is neutralised.
+        writer.writerow([_safe_cell(r.name), r.phone, r.status, _safe_cell(r.error)])
+    return out.getvalue()

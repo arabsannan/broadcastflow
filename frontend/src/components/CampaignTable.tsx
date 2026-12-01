@@ -1,12 +1,6 @@
 import type { CampaignStatus } from "../types";
 import { Badge } from "./ui/Badge";
-
-const STATUS_TONE = {
-  pending: "muted",
-  running: "signal",
-  completed: "signal",
-  failed: "danger",
-} as const;
+import { CAMPAIGN_STATUS_TONE } from "../lib/campaignStatus";
 
 interface CampaignTableProps {
   campaigns: CampaignStatus[];
@@ -37,7 +31,7 @@ export function CampaignTable({ campaigns }: CampaignTableProps) {
           <tr key={c.id} className="border-b border-[var(--color-border)] last:border-0">
             <td className="py-3 font-medium">{c.name}</td>
             <td className="py-3">
-              <Badge tone={STATUS_TONE[c.status]}>{c.status}</Badge>
+              <Badge tone={CAMPAIGN_STATUS_TONE[c.status]}>{c.status}</Badge>
             </td>
             <td className="py-3 font-mono">{c.sent}/{c.total}</td>
             <td className="py-3 font-mono">{c.failed}</td>

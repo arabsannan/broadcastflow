@@ -11,7 +11,7 @@ from app.db.connection import get_connection
 from app.models.schemas import Contact
 from app.senders import FatalSendError, SendError, SenderStatus
 from app.senders.dry_run import DryRunSender
-from app.services import campaign_service, import_service
+from app.services import campaign_runner, campaign_service, import_service
 from tests.helpers import connected_sender
 
 ALICE = "+14155552671"
@@ -66,7 +66,7 @@ def test_run_campaign_sends_rendered_messages_to_valid_contacts_only():
     campaign_id, import_id = _start_campaign()
     sender = RecordingSender()
 
-    campaign_service.run_campaign(campaign_id, sender)
+    campaign_runner.run_campaign(campaign_id, sender)
 
     assert sender.sent == [(ALICE, "Hi Alice"), (CAROL, "Hi Carol")]
     campaign = campaign_service.get_campaign(campaign_id)
@@ -84,7 +84,7 @@ def test_run_campaign_counts_contact_failures_and_continues():
     campaign_id, import_id = _start_campaign()
     sender = RecordingSender(errors={ALICE: SendError("chat not found")})
 
-    campaign_service.run_campaign(campaign_id, sender)
+    campaign_runner.run_campaign(campaign_id, sender)
 
     assert sender.sent == [(CAROL, "Hi Carol")]
     campaign = campaign_service.get_campaign(campaign_id)
@@ -96,7 +96,7 @@ def test_fatal_sender_error_stops_campaign_and_marks_it_failed():
     campaign_id, import_id = _start_campaign()
     sender = RecordingSender(errors={ALICE: FatalSendError("browser closed")})
 
-    campaign_service.run_campaign(campaign_id, sender)
+    campaign_runner.run_campaign(campaign_id, sender)
 
     assert sender.attempted == [ALICE]  # Carol is never attempted
     campaign = campaign_service.get_campaign(campaign_id)
@@ -110,7 +110,7 @@ def test_fatal_error_after_some_sends_keeps_accurate_counts():
     campaign_id, import_id = _start_campaign()
     sender = RecordingSender(errors={CAROL: FatalSendError("session lost")})
 
-    campaign_service.run_campaign(campaign_id, sender)
+    campaign_runner.run_campaign(campaign_id, sender)
 
     campaign = campaign_service.get_campaign(campaign_id)
     assert (campaign.status, campaign.sent, campaign.failed) == ("failed", 1, 0)
@@ -121,7 +121,7 @@ def test_unexpected_exception_marks_campaign_failed_without_leaking_details(capl
     sender = RecordingSender(errors={ALICE: RuntimeError("internal secret detail")})
 
     with caplog.at_level(logging.ERROR, logger="app.services.campaign_service"):
-        campaign_service.run_campaign(campaign_id, sender)
+        campaign_runner.run_campaign(campaign_id, sender)
 
     campaign = campaign_service.get_campaign(campaign_id)
     assert campaign.status == "failed"
@@ -138,7 +138,7 @@ def test_campaign_sends_its_snapshot_even_if_the_upload_is_deleted():
     get_connection().execute("DELETE FROM imports WHERE id = ?", (import_id,))
     sender = RecordingSender()
 
-    campaign_service.run_campaign(campaign_id, sender)
+    campaign_runner.run_campaign(campaign_id, sender)
 
     assert sender.sent == [(ALICE, "Hi Alice"), (CAROL, "Hi Carol")]
     assert campaign_service.get_campaign(campaign_id).status == "completed"
@@ -149,7 +149,7 @@ def test_interrupt_still_leaves_campaign_in_a_terminal_state():
     sender = RecordingSender(errors={ALICE: KeyboardInterrupt()})
 
     with pytest.raises(KeyboardInterrupt):
-        campaign_service.run_campaign(campaign_id, sender)
+        campaign_runner.run_campaign(campaign_id, sender)
 
     campaign = campaign_service.get_campaign(campaign_id)
     assert campaign.status == "failed"
@@ -161,7 +161,7 @@ def test_run_campaign_with_dry_run_sender_completes_without_a_browser():
     sender = DryRunSender()
     sender.connect()
 
-    campaign_service.run_campaign(campaign_id, sender)
+    campaign_runner.run_campaign(campaign_id, sender)
 
     campaign = campaign_service.get_campaign(campaign_id)
     assert (campaign.status, campaign.sent, campaign.failed) == ("completed", 2, 0)
@@ -272,7 +272,7 @@ def test_disconnecting_after_creation_still_stops_the_campaign_cleanly():
     sender = connected_sender()
     sender.disconnect()
 
-    campaign_service.run_campaign(campaign_id, sender)
+    campaign_runner.run_campaign(campaign_id, sender)
 
     campaign = campaign_service.get_campaign(campaign_id)
     assert (campaign.status, campaign.sent, campaign.failed) == ("failed", 0, 0)
@@ -290,7 +290,7 @@ def test_new_campaign_is_rejected_while_another_is_active():
             import_id, "Hi {{name}}", connected_sender(), name="Second"
         )
 
-    campaign_service.run_campaign(campaign_id, RecordingSender())
+    campaign_runner.run_campaign(campaign_id, RecordingSender())
     assert (
         campaign_service.create_campaign(
             import_id, "Hi {{name}}", connected_sender(), name="After"
@@ -302,7 +302,7 @@ def test_new_campaign_is_rejected_while_another_is_active():
 def test_failed_campaign_does_not_block_the_next_one():
     campaign_id, import_id = _start_campaign()
     sender = RecordingSender(errors={ALICE: FatalSendError("browser closed")})
-    campaign_service.run_campaign(campaign_id, sender)
+    campaign_runner.run_campaign(campaign_id, sender)
 
     assert (
         campaign_service.create_campaign(

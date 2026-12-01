@@ -6,7 +6,7 @@ from app.db.connection import get_connection
 from app.db.repositories import campaigns, recipients
 from app.models.schemas import Contact
 from app.senders import SendError
-from app.services import campaign_service, import_service
+from app.services import campaign_runner, campaign_service, import_service
 from tests.helpers import connected_sender
 from tests.test_campaign_flow import RecordingSender
 
@@ -26,7 +26,7 @@ def _campaign(template: str = "Hi {{name}}, your number is {{phone}}") -> str:
 
 
 def _run(campaign_id: str, errors: dict[str, BaseException] | None = None) -> None:
-    campaign_service.run_campaign(campaign_id, RecordingSender(errors=errors))
+    campaign_runner.run_campaign(campaign_id, RecordingSender(errors=errors))
 
 
 def test_valid_contacts_are_snapshotted_with_their_filled_in_message():

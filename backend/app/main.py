@@ -15,7 +15,8 @@ from app.api.routes import router
 from app.core.config import settings
 from app.core.errors import register_error_handlers
 from app.core.security import CLIENT_HEADER, LocalAccessMiddleware
-from app.db.connection import get_connection
+from app.db.connection import close_all_connections, get_connection
+from app.services.campaign_service import recover_interrupted_campaigns
 from app.services.import_service import delete_expired_imports
 
 
@@ -24,8 +25,10 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     # Open and migrate the database now, so a bad DB_PATH or a failed
     # migration stops startup instead of the first request.
     get_connection()
+    recover_interrupted_campaigns()
     delete_expired_imports()
     yield
+    close_all_connections()
 
 
 app = FastAPI(title="BroadcastFlow API", version="0.1.0", lifespan=lifespan)

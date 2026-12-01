@@ -27,7 +27,13 @@ export interface PreviewResponse {
   unknown_placeholders: string[];
 }
 
-export type CampaignRunStatus = "pending" | "running" | "completed" | "failed";
+export type CampaignRunStatus =
+  | "pending"
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "interrupted";
 
 export interface CampaignStatus {
   id: string;
