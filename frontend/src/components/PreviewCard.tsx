@@ -1,12 +1,10 @@
-import { useEffect } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { previewTemplate } from "../services/api";
+import type { PreviewQuery } from "../hooks/usePreview";
 import { getErrorMessage } from "../lib/apiErrors";
 import type { PreviewItem } from "../types";
 import { Card } from "./ui/Card";
 
 interface PreviewCardProps {
-  importId: string | null;
+  preview: PreviewQuery;
   template: string;
 }
 
@@ -45,18 +43,8 @@ function RenderedMessage({ item }: { item: PreviewItem }) {
   );
 }
 
-export function PreviewCard({ importId, template }: PreviewCardProps) {
-  const mutation = useMutation({ mutationFn: () => previewTemplate(importId!, template) });
-
-  useEffect(() => {
-    if (importId && template.trim()) {
-      const timeout = setTimeout(() => mutation.mutate(), 300); // debounce typing
-      return () => clearTimeout(timeout);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [importId, template]);
-
-  if (!importId) return null;
+export function PreviewCard({ preview, template }: PreviewCardProps) {
+  const data = preview.data;
 
   return (
     <Card eyebrow="Step 3" title="Preview">
@@ -65,31 +53,40 @@ export function PreviewCard({ importId, template }: PreviewCardProps) {
           Start typing a template above to see it rendered here.
         </p>
       )}
-      {mutation.isError && (
+      {template.trim() && !data && !preview.isError && (
+        <p role="status" className="text-sm text-[var(--color-muted)]">
+          Rendering preview…
+        </p>
+      )}
+      {preview.isError && (
         <p role="alert" className="text-sm text-[var(--color-danger)] mb-3">
-          Couldn't preview the message. {getErrorMessage(mutation.error)}
+          Couldn't preview the message. {getErrorMessage(preview.error)}
         </p>
       )}
-      {mutation.data && mutation.data.too_long > 0 && (
+      {data && data.too_long > 0 && (
         <p role="alert" className="text-sm text-[var(--color-danger)] mb-3">
-          {mutation.data.too_long} message(s) would be longer than{" "}
-          {mutation.data.max_message_length.toLocaleString()} characters. Shorten the template
-          or the values it uses before sending.
+          {data.too_long} message(s) would be longer than{" "}
+          {data.max_message_length.toLocaleString()} characters. Shorten the template or the
+          values it uses before sending.
         </p>
       )}
-      {mutation.data && Object.keys(mutation.data.missing_values).length > 0 && (
-        <p role="status" className="text-sm text-amber-700 mb-3">
-          Some contacts have no value for{" "}
-          {Object.entries(mutation.data.missing_values)
-            .map(([field, count]) => `{{${field}}} (${count})`)
-            .join(", ")}
-          . Their message will have a gap there.
+      {data && Object.entries(data.missing_values).map(([field, count]) => (
+        <p key={field} role="status" className="text-sm text-amber-700 mb-3">
+          {count} {count === 1 ? "contact has" : "contacts have"} no value for{" "}
+          <span className="merge-token">{"{{" + field + "}}"}</span>. Their message will have a
+          gap there.
         </p>
-      )}
-      {mutation.data && (
-        <div className="flex flex-col gap-3">
-          {mutation.data.items.map((item) => (
-            <div key={item.phone} className="border-b border-[var(--color-border)] last:border-0 pb-3 last:pb-0">
+      ))}
+      {data && (
+        <div
+          className={`flex flex-col gap-3 ${preview.isStale || preview.isFetching ? "opacity-60" : ""}`}
+          aria-busy={preview.isStale || preview.isFetching}
+        >
+          {data.items.map((item) => (
+            <div
+              key={item.phone}
+              className="border-b border-[var(--color-border)] last:border-0 pb-3 last:pb-0"
+            >
               <p className="font-mono text-xs text-[var(--color-muted)] mb-1">
                 {item.name} · {item.phone}
               </p>
