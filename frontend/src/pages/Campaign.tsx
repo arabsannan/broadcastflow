@@ -16,7 +16,7 @@ export function Campaign() {
   const [campaignId, setCampaignId] = useState<string | null>(null);
 
   const send = useMutation({
-    mutationFn: () => createCampaign(upload!.session_id, template),
+    mutationFn: () => createCampaign(upload!.import_id, template),
     onSuccess: (campaign) => setCampaignId(campaign.id),
   });
 
@@ -37,7 +37,7 @@ export function Campaign() {
 
       <UploadCard onUploaded={(result) => { setUpload(result); setCampaignId(null); }} />
       <TemplateEditor value={template} onChange={setTemplate} />
-      <PreviewCard sessionId={upload?.session_id ?? null} template={template} />
+      <PreviewCard importId={upload?.import_id ?? null} template={template} />
 
       {upload && (
         <Card>

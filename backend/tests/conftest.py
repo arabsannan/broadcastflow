@@ -22,11 +22,9 @@ def isolated_database(tmp_path, monkeypatch):
 @pytest.fixture(autouse=True)
 def reset_app_state():
     """Isolate tests from the module-level in-memory state and singletons."""
-    campaign_service._sessions.clear()
     campaign_service._campaigns.clear()
     factory._sender = None
     yield
-    campaign_service._sessions.clear()
     campaign_service._campaigns.clear()
     factory._sender = None
     app.dependency_overrides.clear()

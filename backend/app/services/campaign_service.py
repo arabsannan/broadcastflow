@@ -15,14 +15,11 @@ import uuid
 from datetime import UTC, datetime
 
 from app.core.errors import ConflictError, InvalidInputError, NotFoundError
-from app.models.schemas import CampaignStatus, Contact
+from app.models.schemas import CampaignStatus
 from app.senders.base import FatalSendError, MessageSender, SendError
-from app.services import template_service
+from app.services import import_service, template_service
 
 logger = logging.getLogger(__name__)
-
-# session_id -> list[Contact]   (uploaded, not yet sent)
-_sessions: dict[str, list[Contact]] = {}
 
 # campaign_id -> CampaignStatus  (created / running / completed campaigns)
 _campaigns: dict[str, CampaignStatus] = {}
@@ -42,20 +39,6 @@ class CampaignAlreadyRunningError(ConflictError):
 
     def __init__(self, action: str) -> None:
         super().__init__(f"A campaign is still sending. Wait for it to finish before {action}.")
-
-
-def store_session(contacts: list[Contact]) -> str:
-    session_id = str(uuid.uuid4())
-    _sessions[session_id] = contacts
-    return session_id
-
-
-def get_session_contacts(session_id: str) -> list[Contact]:
-    if session_id not in _sessions:
-        raise NotFoundError(
-            "Unknown upload. Please upload your contacts again.", code="upload_not_found"
-        )
-    return _sessions[session_id]
 
 
 def has_active_campaign() -> bool:
@@ -78,7 +61,7 @@ def _has_active_campaign_locked() -> bool:
 
 
 def create_campaign(
-    session_id: str, template: str, sender: MessageSender, name: str | None = None
+    import_id: str, template: str, sender: MessageSender, name: str | None = None
 ) -> CampaignStatus:
     """Create a pending campaign, after checking it can actually be sent.
 
@@ -87,7 +70,7 @@ def create_campaign(
     - `InvalidInputError`: empty_template, unknown_placeholders, no_valid_contacts.
     - `ConflictError`: whatsapp_not_connected, or `CampaignAlreadyRunningError`.
     """
-    contacts = get_session_contacts(session_id)
+    contacts = import_service.get_import_contacts(import_id)
     valid_contacts = [c for c in contacts if c.valid]
 
     _validate_template(template)
@@ -150,7 +133,7 @@ def list_campaigns() -> list[CampaignStatus]:
     return sorted(campaigns, key=lambda c: c.created_at, reverse=True)
 
 
-def run_campaign(campaign_id: str, session_id: str, template: str, sender: MessageSender) -> None:
+def run_campaign(campaign_id: str, import_id: str, template: str, sender: MessageSender) -> None:
     """
     Runs synchronously inside a FastAPI BackgroundTask. Updates the
     shared `_campaigns[campaign_id]` object as it goes, so the frontend
@@ -170,7 +153,7 @@ def run_campaign(campaign_id: str, session_id: str, template: str, sender: Messa
 
     final_status = "failed"
     try:
-        _send_to_contacts(campaign, session_id, template, sender)
+        _send_to_contacts(campaign, import_id, template, sender)
         final_status = "completed"
     except FatalSendError as exc:
         campaign.last_error = f"Campaign stopped: {exc}"
@@ -184,14 +167,14 @@ def run_campaign(campaign_id: str, session_id: str, template: str, sender: Messa
 
 
 def _send_to_contacts(
-    campaign: CampaignStatus, session_id: str, template: str, sender: MessageSender
+    campaign: CampaignStatus, import_id: str, template: str, sender: MessageSender
 ) -> None:
     """Send to every valid contact, recording each per-contact outcome.
 
     Per-contact `SendError`s are counted and sending continues;
     `FatalSendError` and anything unexpected propagate to the caller.
     """
-    contacts = [c for c in get_session_contacts(session_id) if c.valid]
+    contacts = [c for c in import_service.get_import_contacts(import_id) if c.valid]
 
     for contact in contacts:
         campaign.current_contact = contact.name

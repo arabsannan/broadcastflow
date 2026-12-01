@@ -22,7 +22,7 @@ CSV = "name,number\nAlice,+14155552671\n"
 
 def _upload(client) -> str:
     return client.post("/api/upload", files={"file": ("contacts.csv", CSV, "text/csv")}).json()[
-        "session_id"
+        "import_id"
     ]
 
 
@@ -32,7 +32,7 @@ def _upload(client) -> str:
         (
             "post",
             "/api/preview",
-            {"json": {"session_id": "missing", "template": "Hi"}},
+            {"json": {"import_id": "missing", "template": "Hi"}},
             404,
             "upload_not_found",
             "Unknown upload. Please upload your contacts again.",
@@ -40,7 +40,7 @@ def _upload(client) -> str:
         (
             "post",
             "/api/campaigns",
-            {"json": {"session_id": "missing", "template": "Hi"}},
+            {"json": {"import_id": "missing", "template": "Hi"}},
             404,
             "upload_not_found",
             "Unknown upload. Please upload your contacts again.",
@@ -93,20 +93,18 @@ def test_schema_validation_errors_keep_field_details_and_add_a_code(client):
     body = response.json()
     assert body["code"] == "validation_error"
     assert {tuple(e["loc"]) for e in body["detail"]} == {
-        ("body", "session_id"),
+        ("body", "import_id"),
         ("body", "template"),
     }
 
 
 def test_conflicts_report_campaign_in_progress(client):
     client.post("/api/whatsapp/connect")
-    session_id = _upload(client)
-    campaign_service.create_campaign(session_id, "Hi {{name}}", connected_sender(), name="Active")
+    import_id = _upload(client)
+    campaign_service.create_campaign(import_id, "Hi {{name}}", connected_sender(), name="Active")
 
     for path in ("/api/whatsapp/disconnect", "/api/campaigns"):
-        payload = (
-            {"session_id": session_id, "template": "Hi"} if path.endswith("campaigns") else None
-        )
+        payload = {"import_id": import_id, "template": "Hi"} if path.endswith("campaigns") else None
         response = client.post(path, json=payload)
         assert response.status_code == 409, path
         assert response.json()["code"] == "campaign_in_progress", path

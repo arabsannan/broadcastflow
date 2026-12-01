@@ -26,7 +26,7 @@ class Contact(BaseModel):
 
 
 class UploadResponse(BaseModel):
-    session_id: str
+    import_id: str
     total: int
     valid_count: int
     invalid_count: int
@@ -34,7 +34,7 @@ class UploadResponse(BaseModel):
 
 
 class PreviewRequest(BaseModel):
-    session_id: UploadId
+    import_id: UploadId
     template: Template
 
 
@@ -50,7 +50,7 @@ class PreviewResponse(BaseModel):
 
 
 class CampaignCreateRequest(BaseModel):
-    session_id: UploadId
+    import_id: UploadId
     template: Template
     name: str | None = Field(default=None, max_length=MAX_CAMPAIGN_NAME_LENGTH)
 

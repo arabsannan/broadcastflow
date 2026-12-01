@@ -9,7 +9,7 @@ export interface Contact {
 }
 
 export interface UploadResponse {
-  session_id: string;
+  import_id: string;
   total: number;
   valid_count: number;
   invalid_count: number;
