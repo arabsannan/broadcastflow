@@ -114,3 +114,14 @@ def list_with_counts() -> list[CampaignWithCounts]:
         .fetchall()
     )
     return [_with_counts(row) for row in rows]
+
+
+def interrupt_active(message: str) -> int:
+    """Mark every pending/running campaign interrupted (startup recovery)."""
+    placeholders = ", ".join("?" for _ in ACTIVE_STATES)
+    cursor = get_connection().execute(
+        f"UPDATE campaigns SET status = 'interrupted', current_contact = NULL, last_error = ?"
+        f" WHERE status IN ({placeholders})",
+        (message, *ACTIVE_STATES),
+    )
+    return cursor.rowcount

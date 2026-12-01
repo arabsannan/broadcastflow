@@ -7,7 +7,7 @@ exceptions, which `register_error_handlers` turns into responses.
 
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response, UploadFile
 
 from app.core.config import settings
 from app.core.errors import PayloadTooLargeError
@@ -27,6 +27,7 @@ from app.models.schemas import (
 )
 from app.senders import MessageSender, SenderStatus, get_sender
 from app.services import (
+    campaign_runner,
     campaign_service,
     contact_import_service,
     import_service,
@@ -132,8 +133,48 @@ def create_campaign(
     campaign = campaign_service.create_campaign(
         payload.import_id, payload.template, sender, name=payload.name
     )
-    background_tasks.add_task(campaign_service.run_campaign, campaign.id, sender)
+    background_tasks.add_task(campaign_runner.run_campaign, campaign.id, sender)
     return campaign
+
+
+@router.post("/campaigns/{campaign_id}/cancel", response_model=CampaignStatus)
+def cancel_campaign(campaign_id: str) -> CampaignStatus:
+    """Cancels at once if not yet sending; a running campaign stops before its
+    next send (poll GET /campaigns/{id} until the status is "cancelled")."""
+    return campaign_service.cancel_campaign(campaign_id)
+
+
+@router.post("/campaigns/{campaign_id}/resume", response_model=CampaignStatus)
+def resume_campaign(
+    campaign_id: str, background_tasks: BackgroundTasks, sender: Sender
+) -> CampaignStatus:
+    """Sends to the recipients that were never attempted. Nothing is resent."""
+    campaign = campaign_service.resume_campaign(campaign_id, sender)
+    background_tasks.add_task(campaign_runner.run_campaign, campaign.id, sender)
+    return campaign
+
+
+@router.post("/campaigns/{campaign_id}/retry", response_model=CampaignStatus)
+def retry_failed_recipients(
+    campaign_id: str, background_tasks: BackgroundTasks, sender: Sender
+) -> CampaignStatus:
+    """Creates and starts a new campaign for this campaign's failed recipients."""
+    campaign = campaign_service.retry_failed(campaign_id, sender)
+    background_tasks.add_task(campaign_runner.run_campaign, campaign.id, sender)
+    return campaign
+
+
+@router.get(
+    "/campaigns/{campaign_id}/export.csv",
+    response_class=Response,
+    responses={200: {"content": {"text/csv": {}}}},
+)
+def export_campaign(campaign_id: str) -> Response:
+    return Response(
+        content=campaign_service.export_csv(campaign_id),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="campaign-{campaign_id}.csv"'},
+    )
 
 
 # Campaign reads query the database, so they are plain `def` (threadpool).

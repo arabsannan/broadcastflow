@@ -15,7 +15,7 @@ def isolated_database(tmp_path, monkeypatch):
     """Every test gets its own empty, migrated SQLite file."""
     monkeypatch.setattr(settings, "db_path", tmp_path / "test.db")
     yield
-    connection.close_thread_connection()
+    connection.close_all_connections()
 
 
 @pytest.fixture(autouse=True)

@@ -68,3 +68,13 @@ def set_status(recipient_id: int, status: RecipientState, error: str | None = No
     get_connection().execute(
         "UPDATE recipients SET status = ?, error = ? WHERE id = ?", (status, error, recipient_id)
     )
+
+
+def mark_sending_unknown(message: str) -> int:
+    """Recipients caught mid-send become 'unknown': they may have been sent,
+    so they must never be resent automatically (startup recovery)."""
+    cursor = get_connection().execute(
+        "UPDATE recipients SET status = 'unknown', error = ? WHERE status = 'sending'",
+        (message,),
+    )
+    return cursor.rowcount

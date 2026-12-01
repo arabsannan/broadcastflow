@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.db.repositories import recipients
 from app.services import campaign_service
 from tests.helpers import connected_sender
 
@@ -20,9 +21,24 @@ def _campaign(client) -> str:
     return response.json()["id"]
 
 
-def _pending_campaign(client) -> None:
+def _pending_campaign(client) -> str:
     """An active campaign that hasn't started running yet."""
-    campaign_service.create_campaign(_upload(client), "Hi", connected_sender())
+    return campaign_service.create_campaign(_upload(client), "Hi", connected_sender()).id
+
+
+def _cancelled_campaign(client) -> str:
+    """Stopped before sending: every recipient still pending (resumable)."""
+    campaign_id = _pending_campaign(client)
+    campaign_service.cancel_campaign(campaign_id)
+    client.post("/api/whatsapp/connect")
+    return campaign_id
+
+
+def _campaign_with_a_failure(client) -> str:
+    campaign_id = _cancelled_campaign(client)
+    (recipient,) = recipients.list_for_campaign(campaign_id)
+    recipients.set_status(recipient.id, "failed", "not on WhatsApp")
+    return campaign_id
 
 
 SUCCESS_CASES = {
@@ -41,6 +57,10 @@ SUCCESS_CASES = {
     "list campaigns": lambda c: c.get("/api/campaigns"),
     "get campaign": lambda c: c.get(f"/api/campaigns/{_campaign(c)}"),
     "list recipients": lambda c: c.get(f"/api/campaigns/{_campaign(c)}/recipients"),
+    "cancel": lambda c: c.post(f"/api/campaigns/{_pending_campaign(c)}/cancel"),
+    "resume": lambda c: c.post(f"/api/campaigns/{_cancelled_campaign(c)}/resume"),
+    "retry": lambda c: c.post(f"/api/campaigns/{_campaign_with_a_failure(c)}/retry"),
+    "export": lambda c: c.get(f"/api/campaigns/{_campaign(c)}/export.csv"),
 }
 
 FAILURE_CASES = {
@@ -86,6 +106,18 @@ FAILURE_CASES = {
         404,
         "campaign_not_found",
     ),
+    "cancel": (lambda c: c.post("/api/campaigns/nope/cancel"), 404, "campaign_not_found"),
+    "resume": (
+        lambda c: c.post(f"/api/campaigns/{_campaign(c)}/resume"),
+        409,
+        "invalid_campaign_transition",
+    ),
+    "retry": (
+        lambda c: c.post(f"/api/campaigns/{_campaign(c)}/retry"),
+        400,
+        "no_failed_recipients",
+    ),
+    "export": (lambda c: c.get("/api/campaigns/nope/export.csv"), 404, "campaign_not_found"),
 }
 
 

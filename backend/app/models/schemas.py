@@ -57,10 +57,13 @@ class CampaignCreateRequest(BaseModel):
     name: str | None = Field(default=None, max_length=MAX_CAMPAIGN_NAME_LENGTH)
 
 
+CampaignRunStatus = Literal["pending", "running", "completed", "failed", "cancelled", "interrupted"]
+
+
 class CampaignStatus(BaseModel):
     id: str
     name: str
-    status: str  # "pending" | "running" | "completed" | "failed"
+    status: CampaignRunStatus
     total: int
     sent: int
     failed: int

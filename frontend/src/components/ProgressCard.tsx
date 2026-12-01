@@ -2,17 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { getCampaign } from "../services/api";
 import { Card } from "./ui/Card";
 import { Badge } from "./ui/Badge";
+import { CAMPAIGN_STATUS_TONE } from "../lib/campaignStatus";
 
 interface ProgressCardProps {
   campaignId: string;
 }
-
-const STATUS_TONE = {
-  pending: "muted",
-  running: "signal",
-  completed: "signal",
-  failed: "danger",
-} as const;
 
 export function ProgressCard({ campaignId }: ProgressCardProps) {
   const { data } = useQuery({
@@ -31,7 +25,7 @@ export function ProgressCard({ campaignId }: ProgressCardProps) {
   return (
     <Card eyebrow="Step 4" title="Send progress">
       <div className="flex items-center justify-between mb-3">
-        <Badge tone={STATUS_TONE[data.status]}>{data.status}</Badge>
+        <Badge tone={CAMPAIGN_STATUS_TONE[data.status]}>{data.status}</Badge>
         <span className="font-mono text-xs text-[var(--color-muted)]">{percent}%</span>
       </div>
 

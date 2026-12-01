@@ -75,3 +75,23 @@ export async function getCampaignRecipients(
   });
   return data;
 }
+
+export async function cancelCampaign(id: string): Promise<CampaignStatus> {
+  const { data } = await client.post<CampaignStatus>(`/campaigns/${id}/cancel`);
+  return data;
+}
+
+export async function resumeCampaign(id: string): Promise<CampaignStatus> {
+  const { data } = await client.post<CampaignStatus>(`/campaigns/${id}/resume`);
+  return data;
+}
+
+export async function retryFailedRecipients(id: string): Promise<CampaignStatus> {
+  const { data } = await client.post<CampaignStatus>(`/campaigns/${id}/retry`);
+  return data;
+}
+
+/** A plain link target: the browser downloads the CSV itself (GET, no header needed). */
+export function campaignExportUrl(id: string): string {
+  return `/api/campaigns/${encodeURIComponent(id)}/export.csv`;
+}
