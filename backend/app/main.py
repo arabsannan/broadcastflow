@@ -16,6 +16,7 @@ from app.core.config import settings
 from app.core.errors import register_error_handlers
 from app.core.security import CLIENT_HEADER, LocalAccessMiddleware
 from app.db.connection import get_connection
+from app.services.import_service import delete_expired_imports
 
 
 @asynccontextmanager
@@ -23,6 +24,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     # Open and migrate the database now, so a bad DB_PATH or a failed
     # migration stops startup instead of the first request.
     get_connection()
+    delete_expired_imports()
     yield
 
 

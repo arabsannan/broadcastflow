@@ -21,11 +21,11 @@ export async function uploadContacts(file: File): Promise<UploadResponse> {
 }
 
 export async function previewTemplate(
-  sessionId: string,
+  importId: string,
   template: string
 ): Promise<PreviewResponse> {
   const { data } = await client.post<PreviewResponse>("/preview", {
-    session_id: sessionId,
+    import_id: importId,
     template,
   });
   return data;
@@ -42,12 +42,12 @@ export async function getWhatsAppStatus(): Promise<WhatsAppStatus> {
 }
 
 export async function createCampaign(
-  sessionId: string,
+  importId: string,
   template: string,
   name?: string
 ): Promise<CampaignStatus> {
   const { data } = await client.post<CampaignStatus>("/campaigns", {
-    session_id: sessionId,
+    import_id: importId,
     template,
     name,
   });

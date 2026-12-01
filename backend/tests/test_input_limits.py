@@ -119,7 +119,7 @@ def test_template_over_the_length_limit_is_rejected(client):
     too_long = "x" * (MAX_TEMPLATE_LENGTH + 1)
 
     for path in ("/api/preview", "/api/campaigns"):
-        response = client.post(path, json={"session_id": "abc", "template": too_long})
+        response = client.post(path, json={"import_id": "abc", "template": too_long})
         assert response.status_code == 422, path
         assert response.json()["code"] == "validation_error"
         assert response.json()["detail"][0]["loc"] == ["body", "template"]
@@ -127,7 +127,7 @@ def test_template_over_the_length_limit_is_rejected(client):
 
 def test_template_at_the_length_limit_passes_validation(client):
     response = client.post(
-        "/api/preview", json={"session_id": "abc", "template": "x" * MAX_TEMPLATE_LENGTH}
+        "/api/preview", json={"import_id": "abc", "template": "x" * MAX_TEMPLATE_LENGTH}
     )
 
     assert response.json()["code"] == "upload_not_found"  # got past schema validation
@@ -136,19 +136,19 @@ def test_template_at_the_length_limit_passes_validation(client):
 def test_campaign_name_over_the_length_limit_is_rejected(client):
     response = client.post(
         "/api/campaigns",
-        json={"session_id": "abc", "template": "Hi", "name": "n" * (MAX_CAMPAIGN_NAME_LENGTH + 1)},
+        json={"import_id": "abc", "template": "Hi", "name": "n" * (MAX_CAMPAIGN_NAME_LENGTH + 1)},
     )
 
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"] == ["body", "name"]
 
 
-@pytest.mark.parametrize("session_id", ["", "s" * 65])
-def test_upload_id_must_be_a_sensible_length(client, session_id):
-    response = client.post("/api/preview", json={"session_id": session_id, "template": "Hi"})
+@pytest.mark.parametrize("import_id", ["", "s" * 65])
+def test_upload_id_must_be_a_sensible_length(client, import_id):
+    response = client.post("/api/preview", json={"import_id": import_id, "template": "Hi"})
 
     assert response.status_code == 422
-    assert response.json()["detail"][0]["loc"] == ["body", "session_id"]
+    assert response.json()["detail"][0]["loc"] == ["body", "import_id"]
 
 
 def test_oversized_upload_is_never_read_past_the_limit(monkeypatch):

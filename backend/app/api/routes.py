@@ -21,7 +21,12 @@ from app.models.schemas import (
     WhatsAppStatus,
 )
 from app.senders import MessageSender, SenderStatus, get_sender
-from app.services import campaign_service, contact_import_service, template_service
+from app.services import (
+    campaign_service,
+    contact_import_service,
+    import_service,
+    template_service,
+)
 
 router = APIRouter(prefix="/api")
 
@@ -53,11 +58,11 @@ def upload_contacts(file: UploadFile) -> UploadResponse:
     file_bytes = _read_upload(file)
     contacts = contact_import_service.parse_contacts_file(file.filename or "", file_bytes)
 
-    session_id = campaign_service.store_session(contacts)
+    import_id = import_service.save_import(file.filename or "", contacts)
     valid_count = sum(1 for c in contacts if c.valid)
 
     return UploadResponse(
-        session_id=session_id,
+        import_id=import_id,
         total=len(contacts),
         valid_count=valid_count,
         invalid_count=len(contacts) - valid_count,
@@ -66,8 +71,8 @@ def upload_contacts(file: UploadFile) -> UploadResponse:
 
 
 @router.post("/preview", response_model=PreviewResponse)
-async def preview_template(payload: PreviewRequest) -> PreviewResponse:
-    contacts = campaign_service.get_session_contacts(payload.session_id)
+def preview_template(payload: PreviewRequest) -> PreviewResponse:
+    contacts = import_service.get_import_contacts(payload.import_id)
 
     valid_contacts = [c for c in contacts if c.valid][:5]  # preview first 5 only
     items = [
@@ -116,14 +121,14 @@ def disconnect_whatsapp(sender: Sender) -> WhatsAppStatus:
 
 
 @router.post("/campaigns", response_model=CampaignStatus)
-async def create_campaign(
+def create_campaign(
     payload: CampaignCreateRequest, background_tasks: BackgroundTasks, sender: Sender
 ) -> CampaignStatus:
     campaign = campaign_service.create_campaign(
-        payload.session_id, payload.template, sender, name=payload.name
+        payload.import_id, payload.template, sender, name=payload.name
     )
     background_tasks.add_task(
-        campaign_service.run_campaign, campaign.id, payload.session_id, payload.template, sender
+        campaign_service.run_campaign, campaign.id, payload.import_id, payload.template, sender
     )
     return campaign
 

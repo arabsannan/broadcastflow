@@ -5,7 +5,7 @@ import type { PreviewItem } from "../types";
 import { Card } from "./ui/Card";
 
 interface PreviewCardProps {
-  sessionId: string | null;
+  importId: string | null;
   template: string;
 }
 
@@ -44,18 +44,18 @@ function RenderedMessage({ item }: { item: PreviewItem }) {
   );
 }
 
-export function PreviewCard({ sessionId, template }: PreviewCardProps) {
-  const mutation = useMutation({ mutationFn: () => previewTemplate(sessionId!, template) });
+export function PreviewCard({ importId, template }: PreviewCardProps) {
+  const mutation = useMutation({ mutationFn: () => previewTemplate(importId!, template) });
 
   useEffect(() => {
-    if (sessionId && template.trim()) {
+    if (importId && template.trim()) {
       const timeout = setTimeout(() => mutation.mutate(), 300); // debounce typing
       return () => clearTimeout(timeout);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, template]);
+  }, [importId, template]);
 
-  if (!sessionId) return null;
+  if (!importId) return null;
 
   return (
     <Card eyebrow="Step 3" title="Preview">

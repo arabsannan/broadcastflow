@@ -34,3 +34,16 @@ def get_contacts(import_id: str) -> list[Contact] | None:
         Contact(name=r["name"], phone=r["phone"], valid=bool(r["valid"]), error=r["error"])
         for r in rows
     ]
+
+
+def delete_unused_before(cutoff: str) -> int:
+    """Delete imports created before `cutoff` that no campaign refers to.
+
+    Returns how many were deleted; their contacts go with them (cascade).
+    """
+    cursor = get_connection().execute(
+        "DELETE FROM imports WHERE created_at < ?"
+        " AND id NOT IN (SELECT import_id FROM campaigns WHERE import_id IS NOT NULL)",
+        (cutoff,),
+    )
+    return cursor.rowcount

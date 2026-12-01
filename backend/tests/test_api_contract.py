@@ -10,13 +10,13 @@ CSV = b"Name,Number\nAma,+233241234567\n"
 
 def _upload(client) -> str:
     response = client.post("/api/upload", files={"file": ("c.csv", CSV, "text/csv")})
-    return response.json()["session_id"]
+    return response.json()["import_id"]
 
 
 def _campaign(client) -> str:
-    session_id = _upload(client)
+    import_id = _upload(client)
     client.post("/api/whatsapp/connect")
-    response = client.post("/api/campaigns", json={"session_id": session_id, "template": "Hi"})
+    response = client.post("/api/campaigns", json={"import_id": import_id, "template": "Hi"})
     return response.json()["id"]
 
 
@@ -29,14 +29,14 @@ SUCCESS_CASES = {
     "health": lambda c: c.get("/api/health"),
     "upload": lambda c: c.post("/api/upload", files={"file": ("c.csv", CSV, "text/csv")}),
     "preview": lambda c: c.post(
-        "/api/preview", json={"session_id": _upload(c), "template": "Hi {{name}}"}
+        "/api/preview", json={"import_id": _upload(c), "template": "Hi {{name}}"}
     ),
     "connect": lambda c: c.post("/api/whatsapp/connect"),
     "status": lambda c: c.get("/api/whatsapp/status"),
     "disconnect": lambda c: c.post("/api/whatsapp/disconnect"),
     "create campaign": lambda c: (
         c.post("/api/whatsapp/connect"),
-        c.post("/api/campaigns", json={"session_id": _upload(c), "template": "Hi"}),
+        c.post("/api/campaigns", json={"import_id": _upload(c), "template": "Hi"}),
     )[1],
     "list campaigns": lambda c: c.get("/api/campaigns"),
     "get campaign": lambda c: c.get(f"/api/campaigns/{_campaign(c)}"),
@@ -50,7 +50,7 @@ FAILURE_CASES = {
         "unsupported_file_type",
     ),
     "preview": (
-        lambda c: c.post("/api/preview", json={"session_id": "missing", "template": "Hi"}),
+        lambda c: c.post("/api/preview", json={"import_id": "missing", "template": "Hi"}),
         404,
         "upload_not_found",
     ),
@@ -70,7 +70,7 @@ FAILURE_CASES = {
         "campaign_in_progress",
     ),
     "create campaign": (
-        lambda c: c.post("/api/campaigns", json={"session_id": _upload(c), "template": "Hi"}),
+        lambda c: c.post("/api/campaigns", json={"import_id": _upload(c), "template": "Hi"}),
         409,
         "whatsapp_not_connected",
     ),
