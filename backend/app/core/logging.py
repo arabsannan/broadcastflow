@@ -19,7 +19,9 @@ APP_LOGGER = "app"
 _FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 
 # +233241234567, 233241234567, %2B233241234567 (URL-encoded +), 7-15 digits.
-_PHONE_PATTERN = re.compile(r"(?:\+|%2B)?(?<!\d)\d{7,15}(?!\d)", re.IGNORECASE)
+# Digit runs joined to letters, digits or "-" (e.g. inside a UUID) are ids,
+# not phone numbers, and are left alone.
+_PHONE_PATTERN = re.compile(r"(?<![\w-])(?:\+|%2B)?\d{7,15}(?![\w-])", re.IGNORECASE)
 _TEXT_PARAMETER = re.compile(r"([?&]text=)[^&\s'\"]*", re.IGNORECASE)
 
 

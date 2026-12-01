@@ -138,3 +138,16 @@ def test_a_failed_campaign_can_be_diagnosed_from_logs_without_personal_data():
     # No personal data.
     assert AMA not in output and KOFI not in output
     assert "PIN" not in output and "Ama" not in output
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Campaign 1234abcd-1234-5678-9012-123456789012: pending -> running",
+        "Campaign 9b1f0c2e-7a41-4d55-8e8e-0123456789ab: running -> failed",
+        "Recovered import-id-7654321-x and abc1234567def",
+    ],
+)
+def test_redaction_leaves_ids_intact(line):
+    """Regression: digit runs inside UUIDs were masked, corrupting campaign ids."""
+    assert redact(line) == line
