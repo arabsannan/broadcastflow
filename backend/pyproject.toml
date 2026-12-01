@@ -16,7 +16,7 @@ select = ["E", "W", "F", "I", "B", "UP", "BLE"]
 
 [tool.mypy]
 python_version = "3.13"
-files = ["app"]
+files = ["app", "scripts"]
 plugins = ["pydantic.mypy"]
 strict = true
 
