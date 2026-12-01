@@ -3,6 +3,7 @@
 import csv
 import io
 import itertools
+import threading
 
 import pytest
 
@@ -346,3 +347,38 @@ def test_campaign_status_values_are_all_known(client):
     status = client.get(f"/api/campaigns/{campaign_id}").json()["status"]
 
     assert status in ALLOWED_TRANSITIONS
+
+
+# --- E3: cancel from another thread while a send is in progress ------------------
+
+
+class BlockingSender(RecordingSender):
+    """The first send blocks until released, so another thread can act mid-send."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.sending = threading.Event()
+        self.release = threading.Event()
+
+    def send(self, phone: str, message: str) -> None:
+        if not self.attempted:
+            self.sending.set()
+            assert self.release.wait(timeout=5)
+        super().send(phone, message)
+
+
+def test_cancel_from_another_thread_stops_the_runner_after_the_current_send():
+    campaign_id = _campaign()
+    sender = BlockingSender()
+    runner = threading.Thread(target=campaign_runner.run_campaign, args=(campaign_id, sender))
+    runner.start()
+
+    assert sender.sending.wait(timeout=5)  # the runner is inside send() for Ama
+    assert campaign_service.cancel_campaign(campaign_id).status == "running"
+    sender.release.set()
+    runner.join(timeout=5)
+
+    assert not runner.is_alive()
+    assert sender.attempted == [AMA]
+    assert campaign_service.get_campaign(campaign_id).status == "cancelled"
+    assert _statuses(campaign_id) == {AMA: "sent", KOFI: "pending", ESI: "pending"}
