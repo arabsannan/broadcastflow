@@ -40,6 +40,7 @@ SUCCESS_CASES = {
     )[1],
     "list campaigns": lambda c: c.get("/api/campaigns"),
     "get campaign": lambda c: c.get(f"/api/campaigns/{_campaign(c)}"),
+    "list recipients": lambda c: c.get(f"/api/campaigns/{_campaign(c)}/recipients"),
 }
 
 FAILURE_CASES = {
@@ -80,6 +81,11 @@ FAILURE_CASES = {
         "invalid_host",
     ),
     "get campaign": (lambda c: c.get("/api/campaigns/nope"), 404, "campaign_not_found"),
+    "list recipients": (
+        lambda c: c.get("/api/campaigns/nope/recipients"),
+        404,
+        "campaign_not_found",
+    ),
 }
 
 

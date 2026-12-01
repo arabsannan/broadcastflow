@@ -1,5 +1,6 @@
 """Campaign rows. Counts come from the recipients repository."""
 
+import sqlite3
 from dataclasses import dataclass
 from typing import Literal
 
@@ -50,16 +51,6 @@ def get(campaign_id: str) -> CampaignRecord | None:
     return None if row is None else CampaignRecord(**dict(row))
 
 
-def list_all() -> list[CampaignRecord]:
-    """Newest first."""
-    rows = (
-        get_connection()
-        .execute(f"SELECT {_COLUMNS} FROM campaigns ORDER BY created_at DESC")
-        .fetchall()
-    )
-    return [CampaignRecord(**dict(row)) for row in rows]
-
-
 def update(campaign_id: str, **fields: str | None) -> None:
     """Update `status`, `current_contact` and/or `last_error`."""
     unknown = set(fields) - _UPDATABLE
@@ -79,3 +70,47 @@ def has_active() -> bool:
         .fetchone()
     )
     return row is not None
+
+
+@dataclass(frozen=True)
+class CampaignWithCounts:
+    campaign: CampaignRecord
+    total: int
+    sent: int
+    failed: int
+
+
+# Counts are derived from recipient rows in the same query, so they always
+# equal the sum of recipient statuses and listing costs one query.
+_WITH_COUNTS = f"""
+    SELECT {", ".join(f"c.{col.strip()}" for col in _COLUMNS.split(","))},
+           COUNT(r.id) AS total,
+           COALESCE(SUM(r.status IN ('sent', 'sent_unconfirmed')), 0) AS sent,
+           COALESCE(SUM(r.status = 'failed'), 0) AS failed
+    FROM campaigns c LEFT JOIN recipients r ON r.campaign_id = c.id
+"""
+
+
+def _with_counts(row: sqlite3.Row) -> CampaignWithCounts:
+    data = dict(row)
+    counts = {key: int(data.pop(key)) for key in ("total", "sent", "failed")}
+    return CampaignWithCounts(campaign=CampaignRecord(**data), **counts)
+
+
+def get_with_counts(campaign_id: str) -> CampaignWithCounts | None:
+    row = (
+        get_connection()
+        .execute(f"{_WITH_COUNTS} WHERE c.id = ? GROUP BY c.id", (campaign_id,))
+        .fetchone()
+    )
+    return None if row is None else _with_counts(row)
+
+
+def list_with_counts() -> list[CampaignWithCounts]:
+    """Every campaign with its counts, newest first, in a single query."""
+    rows = (
+        get_connection()
+        .execute(f"{_WITH_COUNTS} GROUP BY c.id ORDER BY c.created_at DESC")
+        .fetchall()
+    )
+    return [_with_counts(row) for row in rows]

@@ -13,6 +13,8 @@ from pydantic import BaseModel, Field
 # Request size limits (oversized values are rejected with 422 validation_error).
 MAX_TEMPLATE_LENGTH = 4096  # frontend/src/components/TemplateEditor.tsx mirrors this
 MAX_CAMPAIGN_NAME_LENGTH = 100
+DEFAULT_RECIPIENTS_PAGE = 100
+MAX_RECIPIENTS_PAGE = 500
 
 UploadId = Annotated[str, Field(min_length=1, max_length=64)]
 Template = Annotated[str, Field(max_length=MAX_TEMPLATE_LENGTH)]
@@ -65,6 +67,23 @@ class CampaignStatus(BaseModel):
     current_contact: str | None = None
     created_at: str
     last_error: str | None = None
+
+
+RecipientStatus = Literal["pending", "sending", "sent", "sent_unconfirmed", "failed", "unknown"]
+
+
+class Recipient(BaseModel):
+    name: str
+    phone: str
+    status: RecipientStatus
+    error: str | None = None
+
+
+class RecipientPage(BaseModel):
+    items: list[Recipient]
+    total: int  # recipients matching the filter, across all pages
+    limit: int
+    offset: int
 
 
 class WhatsAppStatus(BaseModel):

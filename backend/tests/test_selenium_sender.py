@@ -164,7 +164,7 @@ def test_campaign_fails_instead_of_hanging_when_browser_is_closed():
         FakeDriver(alive=False, get_error=WebDriverException("invalid session id"))
     )
 
-    campaign_service.run_campaign(campaign.id, import_id, "Hi {{name}}", sender)
+    campaign_service.run_campaign(campaign.id, sender)
 
     result = campaign_service.get_campaign(campaign.id)
     assert (result.status, result.sent, result.failed) == ("failed", 0, 0)

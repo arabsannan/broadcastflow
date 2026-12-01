@@ -1,6 +1,5 @@
 """One row per person a campaign sends to, with the exact message they get."""
 
-from collections import defaultdict
 from dataclasses import dataclass
 from typing import Literal
 
@@ -69,19 +68,3 @@ def set_status(recipient_id: int, status: RecipientState, error: str | None = No
     get_connection().execute(
         "UPDATE recipients SET status = ?, error = ? WHERE id = ?", (status, error, recipient_id)
     )
-
-
-def status_counts(campaign_ids: list[str] | None = None) -> dict[str, dict[str, int]]:
-    """{campaign_id: {status: count}} in one grouped query (all campaigns if None)."""
-    query = "SELECT campaign_id, status, COUNT(*) AS n FROM recipients"
-    params: list[str] = []
-    if campaign_ids is not None:
-        if not campaign_ids:
-            return {}
-        query += f" WHERE campaign_id IN ({', '.join('?' for _ in campaign_ids)})"
-        params = campaign_ids
-    query += " GROUP BY campaign_id, status"
-    counts: dict[str, dict[str, int]] = defaultdict(dict)
-    for row in get_connection().execute(query, params).fetchall():
-        counts[row["campaign_id"]][row["status"]] = row["n"]
-    return dict(counts)
