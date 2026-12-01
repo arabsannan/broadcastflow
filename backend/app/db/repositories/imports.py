@@ -1,0 +1,36 @@
+"""Uploaded contact lists ("imports") and their rows."""
+
+from app.db.connection import get_connection, transaction
+from app.models.schemas import Contact
+
+
+def insert(import_id: str, filename: str, created_at: str, contacts: list[Contact]) -> None:
+    with transaction() as db:
+        db.execute(
+            "INSERT INTO imports (id, filename, created_at) VALUES (?, ?, ?)",
+            (import_id, filename, created_at),
+        )
+        db.executemany(
+            "INSERT INTO import_contacts (import_id, position, name, phone, valid, error)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            [
+                (import_id, position, c.name, c.phone, int(c.valid), c.error)
+                for position, c in enumerate(contacts)
+            ],
+        )
+
+
+def get_contacts(import_id: str) -> list[Contact] | None:
+    """The import's contacts in file order, or None if the import doesn't exist."""
+    db = get_connection()
+    if db.execute("SELECT 1 FROM imports WHERE id = ?", (import_id,)).fetchone() is None:
+        return None
+    rows = db.execute(
+        "SELECT name, phone, valid, error FROM import_contacts"
+        " WHERE import_id = ? ORDER BY position",
+        (import_id,),
+    ).fetchall()
+    return [
+        Contact(name=r["name"], phone=r["phone"], valid=bool(r["valid"]), error=r["error"])
+        for r in rows
+    ]
