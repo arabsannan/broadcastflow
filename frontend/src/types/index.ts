@@ -31,6 +31,9 @@ export interface PreviewResponse {
   unknown_placeholders: string[];
   /** Used fields that some valid contacts leave empty: field -> how many. */
   missing_values: Record<string, number>;
+  /** Valid contacts whose filled-in message is over `max_message_length`. */
+  too_long: number;
+  max_message_length: number;
 }
 
 export type CampaignRunStatus =

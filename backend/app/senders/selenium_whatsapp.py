@@ -254,9 +254,7 @@ class SeleniumWhatsAppSender:
         if self._driver is None:
             raise FatalSendError("WhatsApp session not started")
 
-        encoded_message = urllib.parse.quote(message)
-        url = f"{WHATSAPP_BASE_URL}/send?phone={phone}&text={encoded_message}"
-        self._driver.get(url)
+        self._driver.get(deep_link(phone, message))
 
         self._dismiss_continue_to_chat_popup()
 
@@ -326,3 +324,11 @@ def looks_like_main_chrome_profile(path: str | Path) -> bool:
         if any(tuple(parts[i : i + size]) == marker for i in range(len(parts) - size + 1)):
             return True
     return False
+
+
+def deep_link(phone: str, message: str) -> str:
+    """The click-to-chat URL. The phone goes in as digits only: a "+" in a
+    query string is decoded as a space."""
+    digits = "".join(ch for ch in phone if ch.isdigit())
+    query = urllib.parse.urlencode({"phone": digits, "text": message}, quote_via=urllib.parse.quote)
+    return f"{WHATSAPP_BASE_URL}/send?{query}"

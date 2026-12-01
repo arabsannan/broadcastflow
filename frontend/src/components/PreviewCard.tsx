@@ -64,6 +64,13 @@ export function PreviewCard({ importId, template }: PreviewCardProps) {
           Start typing a template above to see it rendered here.
         </p>
       )}
+      {mutation.data && mutation.data.too_long > 0 && (
+        <p role="alert" className="text-sm text-[var(--color-danger)] mb-3">
+          {mutation.data.too_long} message(s) would be longer than{" "}
+          {mutation.data.max_message_length.toLocaleString()} characters. Shorten the template
+          or the values it uses before sending.
+        </p>
+      )}
       {mutation.data && Object.keys(mutation.data.missing_values).length > 0 && (
         <p role="status" className="text-sm text-amber-700 mb-3">
           Some contacts have no value for{" "}

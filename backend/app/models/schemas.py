@@ -12,6 +12,9 @@ from pydantic import BaseModel, Field
 
 # Request size limits (oversized values are rejected with 422 validation_error).
 MAX_TEMPLATE_LENGTH = 4096  # frontend/src/components/TemplateEditor.tsx mirrors this
+# Longest filled-in message a campaign may send. Long messages make long
+# deep-link URLs; this is a conservative limit pending a live check (C11).
+MAX_MESSAGE_LENGTH = 4096
 MAX_CAMPAIGN_NAME_LENGTH = 100
 DEFAULT_RECIPIENTS_PAGE = 100
 MAX_RECIPIENTS_PAGE = 500
@@ -54,6 +57,9 @@ class PreviewResponse(BaseModel):
     unknown_placeholders: list[str]
     # Used fields that some valid contacts leave empty: field -> how many.
     missing_values: dict[str, int] = Field(default_factory=dict)
+    # Valid contacts whose filled-in message is over MAX_MESSAGE_LENGTH.
+    too_long: int = 0
+    max_message_length: int = MAX_MESSAGE_LENGTH
 
 
 class CampaignCreateRequest(BaseModel):
