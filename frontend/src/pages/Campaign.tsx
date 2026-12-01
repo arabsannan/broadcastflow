@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useCreateCampaign } from "../hooks/useCampaigns";
+import { usePreview } from "../hooks/usePreview";
 import { getErrorMessage } from "../lib/apiErrors";
 import type { UploadResponse } from "../types";
 import { UploadCard } from "../components/UploadCard";
@@ -16,6 +17,7 @@ export function Campaign() {
   const [campaignId, setCampaignId] = useState<string | null>(null);
 
   const send = useCreateCampaign();
+  const preview = usePreview(upload?.import_id ?? null, template);
 
   // Once a campaign has started for this upload, keep Send disabled so a
   // second click can't start a duplicate. Uploading a new file resets it.
@@ -38,7 +40,7 @@ export function Campaign() {
         onChange={setTemplate}
         fields={upload?.fields ?? DEFAULT_FIELDS}
       />
-      <PreviewCard importId={upload?.import_id ?? null} template={template} />
+      {upload && <PreviewCard preview={preview} template={template} />}
 
       {upload && (
         <Card>
