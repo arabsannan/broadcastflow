@@ -21,7 +21,10 @@ _FORMATTING_CHARACTERS = re.compile(r"[\s\-.()]")
 MIN_DIGITS_WITHOUT_PLUS = 11
 MAX_E164_DIGITS = 15
 
-COUNTRY_CODE_REQUIRED = "Country code required: start the number with + and the country code"
+COUNTRY_CODE_REQUIRED = (
+    "Country code required: start the number with + and the country code, "
+    "or choose a default country before uploading"
+)
 
 
 def _clean_phone_input(raw: object) -> str:
@@ -54,40 +57,62 @@ def _with_international_prefix(text: str) -> str:
     return text
 
 
-def normalize_phone(raw: str) -> str:
-    """Convert a valid international phone number to canonical E.164 format."""
-    is_valid, error = validate_phone(raw)
-
-    if not is_valid:
-        raise ValueError(error)
-
-    number = phonenumbers.parse(_with_international_prefix(_clean_phone_input(raw)), None)
-
-    return phonenumbers.format_number(
-        number,
-        PhoneNumberFormat.E164,
-    )
+def is_supported_region(region: str) -> bool:
+    """True for a two-letter country code phonenumbers knows, e.g. "GH"."""
+    return region.upper() in phonenumbers.SUPPORTED_REGIONS
 
 
-def validate_phone(raw: str) -> tuple[bool, str | None]:
+def parse_phone(raw: object, default_region: str | None = None) -> tuple[str | None, str | None]:
+    """Validate and normalise in one pass: `(e164, None)` or `(None, error)`.
+
+    With a `default_region` (e.g. "GH"), a number without "+" is first read
+    as a local number of that country, so `0241234567` and Excel's
+    `241234567` both become `+233241234567`. If that isn't a valid number,
+    the international rules below still apply.
+    """
     text = _clean_phone_input(raw)
-
     if not text:
-        return False, "Missing phone number"
+        return None, "Missing phone number"
+
+    if default_region and not text.startswith("+"):
+        regional = _valid_e164(text, default_region.upper())
+        if regional is not None:
+            return regional, None
 
     text = _with_international_prefix(text)
     if not text.startswith("+"):
-        return False, COUNTRY_CODE_REQUIRED
+        return None, "Invalid phone number" if default_region else COUNTRY_CODE_REQUIRED
 
     try:
         number = phonenumbers.parse(text, None)
     except phonenumbers.NumberParseException:
-        return False, "Invalid phone number format"
-
+        return None, "Invalid phone number format"
     if not phonenumbers.is_valid_number(number):
-        return False, "Invalid phone number"
+        return None, "Invalid phone number"
+    return phonenumbers.format_number(number, PhoneNumberFormat.E164), None
 
-    return True, None
+
+def _valid_e164(text: str, region: str) -> str | None:
+    try:
+        number = phonenumbers.parse(text, region)
+    except phonenumbers.NumberParseException:
+        return None
+    if not phonenumbers.is_valid_number(number):
+        return None
+    return phonenumbers.format_number(number, PhoneNumberFormat.E164)
+
+
+def normalize_phone(raw: str) -> str:
+    """Convert a valid international phone number to canonical E.164 format."""
+    e164, error = parse_phone(raw)
+    if e164 is None:
+        raise ValueError(error)
+    return e164
+
+
+def validate_phone(raw: str) -> tuple[bool, str | None]:
+    e164, error = parse_phone(raw)
+    return e164 is not None, error
 
 
 def normalize_field_name(header: str) -> str:
