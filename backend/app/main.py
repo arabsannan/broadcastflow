@@ -5,6 +5,9 @@ lives in api/, services/, models/, core/.
 Run with:  uvicorn app.main:app --reload
 """
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -12,8 +15,18 @@ from app.api.routes import router
 from app.core.config import settings
 from app.core.errors import register_error_handlers
 from app.core.security import CLIENT_HEADER, LocalAccessMiddleware
+from app.db.connection import get_connection
 
-app = FastAPI(title="BroadcastFlow API", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    # Open and migrate the database now, so a bad DB_PATH or a failed
+    # migration stops startup instead of the first request.
+    get_connection()
+    yield
+
+
+app = FastAPI(title="BroadcastFlow API", version="0.1.0", lifespan=lifespan)
 
 register_error_handlers(app)
 

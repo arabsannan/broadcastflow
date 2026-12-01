@@ -11,3 +11,7 @@ frontend/dist/
 
 # WhatsApp automation Chrome profile (login cookies)
 backend/.chrome-profile/
+
+# SQLite database and test coverage data
+backend/data/
+backend/.coverage

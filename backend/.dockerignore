@@ -6,3 +6,5 @@ venv/
 tests/
 .git/
 .chrome-profile/
+data/
+.coverage
