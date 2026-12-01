@@ -99,3 +99,13 @@ export async function retryFailedRecipients(id: string): Promise<CampaignStatus>
 export function campaignExportUrl(id: string): string {
   return `/api/campaigns/${encodeURIComponent(id)}/export.csv`;
 }
+
+export async function disconnectWhatsApp(): Promise<WhatsAppStatus> {
+  const { data } = await client.post<WhatsAppStatus>("/whatsapp/disconnect");
+  return data;
+}
+
+export async function checkHealth(): Promise<{ status: string }> {
+  const { data } = await client.get<{ status: string }>("/health");
+  return data;
+}

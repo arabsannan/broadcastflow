@@ -11,3 +11,10 @@ export const CAMPAIGN_STATUS_TONE: Record<CampaignRunStatus, BadgeTone> = {
   cancelled: "muted",
   interrupted: "danger",
 };
+
+const ACTIVE: ReadonlySet<CampaignRunStatus> = new Set(["pending", "running"]);
+
+/** Pending or running: the campaign may still change, so views keep polling. */
+export function isActiveCampaign(status: CampaignRunStatus): boolean {
+  return ACTIVE.has(status);
+}

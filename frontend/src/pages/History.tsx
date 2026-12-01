@@ -1,14 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
-import { listCampaigns } from "../services/api";
+import { useCampaigns } from "../hooks/useCampaigns";
 import { Card } from "../components/ui/Card";
 import { CampaignTable } from "../components/CampaignTable";
 
 export function History() {
-  const campaigns = useQuery({
-    queryKey: ["campaigns"],
-    queryFn: listCampaigns,
-    refetchInterval: 5000,
-  });
+  const campaigns = useCampaigns();
 
   return (
     <div className="flex flex-col gap-6 max-w-4xl">
