@@ -29,7 +29,7 @@ function highlightResolvedValues(message: string, values: string[]) {
 function RenderedMessage({ item }: { item: PreviewItem }) {
   const parts = highlightResolvedValues(item.rendered_message, [item.name, item.phone]);
   return (
-    <p className="text-sm">
+    <p className="text-sm whitespace-pre-wrap break-words">
       {parts.map((part, i) =>
         typeof part === "string" ? (
           <span key={i}>{part}</span>

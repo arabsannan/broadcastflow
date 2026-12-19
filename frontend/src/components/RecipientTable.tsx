@@ -54,7 +54,7 @@ export function RecipientTable({ campaignId, active }: RecipientTableProps) {
         {(page) => (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm min-w-[32rem]">
                 <thead>
                   <tr className="text-left text-xs uppercase tracking-wide text-[var(--color-muted)] border-b border-[var(--color-border)]">
                     <th className="py-2 pr-4 font-medium">Name</th>
