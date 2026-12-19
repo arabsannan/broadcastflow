@@ -1,5 +1,5 @@
 import { Routes, Route } from "react-router-dom";
-import { Sidebar } from "./components/Sidebar";
+import { AppHeader } from "./components/AppHeader";
 import { ServerStatusBanner } from "./components/ServerStatusBanner";
 import { Dashboard } from "./pages/Dashboard";
 import { Campaign } from "./pages/Campaign";
@@ -8,9 +8,9 @@ import { CampaignDetail } from "./pages/CampaignDetail";
 
 function App() {
   return (
-    <div className="flex flex-col md:flex-row min-h-screen">
-      <Sidebar />
-      <main className="flex-1 min-w-0 px-4 py-6 md:p-8">
+    <div className="min-h-screen">
+      <AppHeader />
+      <main className="mx-auto w-full max-w-6xl min-w-0 px-4 py-8 md:px-8 md:py-12">
         <ServerStatusBanner />
         <Routes>
           <Route path="/" element={<Dashboard />} />

@@ -2,11 +2,11 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { renderWithClient } from "../test/utils";
-import { Sidebar } from "./Sidebar";
+import { AppHeader } from "./AppHeader";
 
-describe("Sidebar on small screens", () => {
+describe("AppHeader on small screens", () => {
   it("opens and closes the menu, announcing its state", async () => {
-    renderWithClient(<Sidebar />);
+    renderWithClient(<AppHeader />);
     const menu = screen.getByRole("button", { name: "Menu" });
     const nav = screen.getByRole("navigation", { name: "Main", hidden: true });
 
@@ -23,7 +23,7 @@ describe("Sidebar on small screens", () => {
   });
 
   it("closes the menu after choosing a page", async () => {
-    renderWithClient(<Sidebar />);
+    renderWithClient(<AppHeader />);
     const menu = screen.getByRole("button", { name: "Menu" });
     await userEvent.click(menu);
 

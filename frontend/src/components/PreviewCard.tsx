@@ -87,7 +87,7 @@ export function PreviewCard({ preview, template, importId }: PreviewCardProps) {
         </p>
       )}
       {data && Object.entries(data.missing_values).map(([field, count]) => (
-        <output key={field} className="block text-sm text-amber-700 mb-3">
+        <output key={field} className="block text-sm text-[var(--color-warning)] mb-3">
           {count} {count === 1 ? "contact has" : "contacts have"} no value for{" "}
           <span className="merge-token">{"{{" + field + "}}"}</span>. Their message will have a
           gap there.

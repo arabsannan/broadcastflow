@@ -8,6 +8,7 @@ import { campaignExportUrl } from "../services/api";
 import type { CampaignStatus } from "../types";
 import { ConfirmSendDialog } from "./ConfirmSendDialog";
 import { Button } from "./ui/Button";
+import { buttonClasses } from "./ui/buttonClasses";
 
 type SendAction = "resume" | "retry";
 
@@ -77,7 +78,7 @@ export function CampaignActions({ campaign }: { campaign: CampaignStatus }) {
         <a
           href={campaignExportUrl(campaign.id)}
           download
-          className="px-4 py-2 rounded-lg text-sm font-medium border border-[var(--color-border)] bg-white hover:bg-[var(--color-surface)]"
+          className={buttonClasses("secondary")}
         >
           Export CSV
         </a>

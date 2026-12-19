@@ -3,34 +3,108 @@
 /*
   Design tokens for BroadcastFlow.
 
-  Palette: white canvas, slate structure, one emerald signal color —
-  reserved for anything "resolved" or "successful" (a filled-in merge
-  field, a valid contact, a completed send). Nothing else gets to be
-  colorful, so emerald keeps its meaning.
+  Palette: warm alabaster canvas, soft linen cards, one deep burgundy for
+  primary actions and the brand. Success, warning and danger are muted,
+  warm-leaning tones so they sit with the palette but stay unmistakable.
+  Every text/background pair is at least 4.5:1 (WCAG AA); control borders
+  and focus rings are at least 3:1.
 
-  Type: Space Grotesk carries the product's voice (wordmark, page
-  titles) but is used sparingly. Inter is the workhorse for everything
-  you read and fill in. IBM Plex Mono is reserved specifically for
-  anything that is, or resembles, a merge field or raw data — the
-  {{name}} placeholders, phone numbers, JSON-ish values — because this
-  product's entire job is turning templated tokens into real values,
-  and monospace is the honest way to signal "this is a token."
+  Type: Fraunces (a warm serif) carries the product's voice in page and
+  card titles. Inter is the workhorse for everything you read and fill in.
+  IBM Plex Mono is reserved for anything that is, or resembles, a merge
+  field or raw data: {{name}} placeholders, phone numbers, counts.
+
+  Dark mode follows the system setting unless the user picks one with the
+  header toggle, which sets data-theme on <html> (see lib/theme.ts).
 */
 
 :root {
-  --color-canvas: #ffffff;
-  --color-surface: #f8fafc;
-  --color-border: #e2e8f0;
-  --color-ink: #0f172a;
-  --color-muted: #64748b;
-  --color-signal: #047857; /* emerald-700: 5.5:1 with white, 5.2:1 on signal-soft */
-  --color-signal-soft: #ecfdf5;
-  --color-danger: #b91c1c; /* red-700: at least 4.5:1 on white and danger-soft */
-  --color-danger-soft: #fef2f2;
+  color-scheme: light;
 
-  --font-display: "Space Grotesk", sans-serif;
-  --font-body: "Inter", sans-serif;
-  --font-mono: "IBM Plex Mono", monospace;
+  --color-canvas: #faf7f2; /* Warm Alabaster: page background */
+  --color-surface: #f1ece4; /* Soft Linen: cards */
+  --color-raised: #fdfbf8; /* inputs and panels inside cards */
+  --color-border: #e1d8cd; /* decorative dividers and card edges */
+  --color-border-strong: #7a6f71; /* Warm Taupe: form-control outlines (3:1+) */
+  --color-ink: #1f1a1b; /* Charcoal Ink: primary text */
+  --color-muted: #6e6365; /* muted text: Warm Taupe deepened to pass 4.5:1 on linen */
+
+  --color-primary: #6b1d2f; /* Deep Burgundy: primary actions, brand */
+  --color-primary-hover: #561726;
+  --color-on-primary: #faf7f2;
+  --color-primary-soft: #eadcdd;
+  --color-accent: #6b1d2f; /* focus rings, progress (non-text) */
+
+  --color-signal: #2e6b45; /* success / resolved */
+  --color-signal-soft: #e2ece2;
+  --color-warning: #7a4e00;
+  --color-warning-soft: #f3e6c8;
+  --color-danger: #b3261e;
+  --color-danger-soft: #f6dfda;
+
+  --color-backdrop: rgb(31 26 27 / 0.45);
+
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "Inter", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+/* Dark: the system preference unless the user chose light explicitly... */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --color-canvas: #171213;
+    --color-surface: #221a1c;
+    --color-raised: #2c2225;
+    --color-border: #3a2e31;
+    --color-border-strong: #8e8183;
+    --color-ink: #f5f0e8;
+    --color-muted: #b3a7a8;
+
+    --color-primary: #d9667f; /* #c44d68 lightened so text on it passes 4.5:1 */
+    --color-primary-hover: #e27b92;
+    --color-on-primary: #171213;
+    --color-primary-soft: #3a2027;
+    --color-accent: #c44d68;
+
+    --color-signal: #86c79c;
+    --color-signal-soft: #1f3326;
+    --color-warning: #e3b861;
+    --color-warning-soft: #352a15;
+    --color-danger: #f2958a;
+    --color-danger-soft: #3b1f1d;
+
+    --color-backdrop: rgb(0 0 0 / 0.6);
+  }
+}
+
+/* ...or whenever they chose dark explicitly. Same values as above. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-canvas: #171213;
+  --color-surface: #221a1c;
+  --color-raised: #2c2225;
+  --color-border: #3a2e31;
+  --color-border-strong: #8e8183;
+  --color-ink: #f5f0e8;
+  --color-muted: #b3a7a8;
+
+  --color-primary: #d9667f;
+  --color-primary-hover: #e27b92;
+  --color-on-primary: #171213;
+  --color-primary-soft: #3a2027;
+  --color-accent: #c44d68;
+
+  --color-signal: #86c79c;
+  --color-signal-soft: #1f3326;
+  --color-warning: #e3b861;
+  --color-warning-soft: #352a15;
+  --color-danger: #f2958a;
+  --color-danger-soft: #3b1f1d;
+
+  --color-backdrop: rgb(0 0 0 / 0.6);
 }
 
 body {
@@ -42,36 +116,64 @@ body {
 
 h1, h2, h3, .font-display {
   font-family: var(--font-display);
-  letter-spacing: -0.01em;
+  font-optical-sizing: auto;
+  letter-spacing: -0.015em;
 }
 
 .font-mono {
   font-family: var(--font-mono);
 }
 
-/* A resolved merge field: {{name}} -> Sarah. Used in TemplateEditor's
-   live-highlighted textarea overlay and in PreviewCard's rendered
-   messages. This pairing (mono placeholder -> emerald-underlined
-   value) is the one recurring visual signature in the whole app. */
-.merge-token {
-  font-family: var(--font-mono);
-  font-size: 0.9em;
-  color: var(--color-signal);
-  background: var(--color-signal-soft);
-  padding: 0 4px;
-  border-radius: 4px;
-}
+/* Shared component styles live in the components layer, so Tailwind
+   utilities (w-auto, p-3, ...) can still override them where used. */
+@layer components {
+  /* Small uppercase label above a title ("STEP 1", the date on the dashboard). */
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
 
-.merge-resolved {
-  text-decoration: underline;
-  text-decoration-color: var(--color-signal);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 3px;
+  /* Every text input, select and textarea. */
+  .field {
+    width: 100%;
+    border: 1px solid var(--color-border-strong);
+    border-radius: 0.75rem;
+    background: var(--color-raised);
+    color: var(--color-ink);
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+  }
+
+  .field:focus-visible {
+    outline-offset: 0;
+  }
+
+  /* A placeholder in the template: {{name}}. The app's visual signature,
+     paired with .merge-resolved for the value it becomes. */
+  .merge-token {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    color: var(--color-primary);
+    background: var(--color-primary-soft);
+    padding: 0 5px;
+    border-radius: 6px;
+  }
+
+  /* A resolved merge field: {{name}} -> Sarah, in rendered messages. */
+  .merge-resolved {
+    text-decoration: underline;
+    text-decoration-color: var(--color-signal);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
 }
 
 /* Visible keyboard focus everywhere, per accessibility floor */
 :focus-visible {
-  outline: 2px solid var(--color-signal);
+  outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 

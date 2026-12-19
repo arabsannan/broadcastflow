@@ -5,11 +5,11 @@ import type { CampaignRunStatus, RecipientStatus } from "../types";
  *  can't be added to the API types without choosing its colour here. */
 export const CAMPAIGN_STATUS_TONE: Record<CampaignRunStatus, BadgeTone> = {
   pending: "muted",
-  running: "signal",
+  running: "primary",
   completed: "signal",
   failed: "danger",
   cancelled: "muted",
-  interrupted: "danger",
+  interrupted: "warning",
 };
 
 const ACTIVE: ReadonlySet<CampaignRunStatus> = new Set(["pending", "running"]);
@@ -29,9 +29,9 @@ export function canResumeCampaign(status: CampaignRunStatus): boolean {
 /** How each recipient outcome is shown. Typed so every status has a label. */
 export const RECIPIENT_STATUS: Record<RecipientStatus, { label: string; tone: BadgeTone }> = {
   pending: { label: "Waiting", tone: "muted" },
-  sending: { label: "Sending", tone: "muted" },
+  sending: { label: "Sending", tone: "primary" },
   sent: { label: "Sent", tone: "signal" },
   sent_unconfirmed: { label: "Sent (unconfirmed)", tone: "muted" },
   failed: { label: "Failed", tone: "danger" },
-  unknown: { label: "Unknown: may have been sent", tone: "danger" },
+  unknown: { label: "Unknown: may have been sent", tone: "warning" },
 };
