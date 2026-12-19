@@ -55,12 +55,13 @@ export function RecipientTable({ campaignId, active }: RecipientTableProps) {
           <>
             <div className="overflow-x-auto">
               <table className="w-full text-sm min-w-[32rem]">
+                <caption className="sr-only">Recipients and the outcome of each message</caption>
                 <thead>
                   <tr className="text-left text-xs uppercase tracking-wide text-[var(--color-muted)] border-b border-[var(--color-border)]">
-                    <th className="py-2 pr-4 font-medium">Name</th>
-                    <th className="py-2 pr-4 font-medium">Phone</th>
-                    <th className="py-2 pr-4 font-medium">Status</th>
-                    <th className="py-2 font-medium">Reason</th>
+                    <th scope="col" className="py-2 pr-4 font-medium">Name</th>
+                    <th scope="col" className="py-2 pr-4 font-medium">Phone</th>
+                    <th scope="col" className="py-2 pr-4 font-medium">Status</th>
+                    <th scope="col" className="py-2 font-medium">Reason</th>
                   </tr>
                 </thead>
                 <tbody>

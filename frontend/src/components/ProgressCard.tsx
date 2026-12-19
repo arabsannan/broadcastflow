@@ -18,11 +18,22 @@ export function ProgressCard({ campaignId, eyebrow }: ProgressCardProps) {
   return (
     <Card eyebrow={eyebrow} title="Send progress">
       <div className="flex items-center justify-between mb-3">
-        <Badge tone={CAMPAIGN_STATUS_TONE[data.status]}>{data.status}</Badge>
+        <span aria-live="polite">
+          <Badge tone={CAMPAIGN_STATUS_TONE[data.status]}>{data.status}</Badge>
+        </span>
         <span className="font-mono text-xs text-[var(--color-muted)]">{percent}%</span>
       </div>
 
-      <div className="w-full h-2 rounded-full bg-[var(--color-surface)] overflow-hidden">
+      {/* A styled div: <progress> can't be styled consistently across browsers. */}
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
+      <div role="progressbar"
+        aria-label="Messages attempted"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+        aria-valuetext={`${data.sent + data.failed} of ${data.total} attempted`}
+        className="w-full h-2 rounded-full bg-[var(--color-surface)] overflow-hidden"
+      >
         <div
           className="h-full bg-[var(--color-signal)] transition-all duration-500"
           style={{ width: `${percent}%` }}

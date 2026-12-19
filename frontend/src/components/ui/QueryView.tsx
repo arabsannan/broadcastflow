@@ -39,8 +39,6 @@ export function QueryView<T>({ query, noun, isEmpty, empty, children }: QueryVie
   }
 
   return (
-    <p role="status" className="text-sm text-[var(--color-muted)]">
-      Loading {noun}…
-    </p>
+    <output className="block text-sm text-[var(--color-muted)]">Loading {noun}…</output>
   );
 }
