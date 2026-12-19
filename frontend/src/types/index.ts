@@ -4,6 +4,7 @@
 import type { CampaignStatus, Recipient, WhatsAppStatus } from "./api.gen";
 
 export type {
+  AppConfig,
   CampaignStatus,
   Contact,
   PreviewItem,

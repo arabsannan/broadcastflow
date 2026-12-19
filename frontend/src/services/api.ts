@@ -1,5 +1,6 @@
 import axios from "axios";
 import type {
+  AppConfig,
   CampaignStatus,
   PreviewResponse,
   RecipientPage,
@@ -107,5 +108,10 @@ export async function disconnectWhatsApp(): Promise<WhatsAppStatus> {
 
 export async function checkHealth(): Promise<{ status: string }> {
   const { data } = await client.get<{ status: string }>("/health");
+  return data;
+}
+
+export async function getConfig(): Promise<AppConfig> {
+  const { data } = await client.get<AppConfig>("/config");
   return data;
 }

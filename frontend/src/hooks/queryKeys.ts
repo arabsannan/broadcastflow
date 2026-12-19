@@ -6,5 +6,6 @@ export const queryKeys = {
   recipients: (id: string) => ["campaigns", id, "recipients"] as const,
   whatsappStatus: ["whatsapp-status"] as const,
   health: ["health"] as const,
+  config: ["config"] as const,
   preview: (importId: string, template: string) => ["preview", importId, template] as const,
 };
