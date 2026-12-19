@@ -1,4 +1,5 @@
-import { NavLink } from "react-router-dom";
+import { useEffect, useId, useState } from "react";
+import { NavLink, useLocation } from "react-router-dom";
 
 const LINKS = [
   { to: "/", label: "Dashboard" },
@@ -6,13 +7,38 @@ const LINKS = [
   { to: "/history", label: "History" },
 ];
 
+/** Navigation: a sidebar on wide screens, a top bar with a menu on phones. */
 export function Sidebar() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const navId = useId();
+  const location = useLocation();
+
+  // Close the phone menu after moving to another page.
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname]);
+
   return (
-    <aside className="w-56 shrink-0 border-r border-[var(--color-border)] px-5 py-6 flex flex-col gap-8">
-      <h1 className="font-display text-xl font-bold">
-        Broadcast<span className="text-[var(--color-signal)]">Flow</span>
-      </h1>
-      <nav className="flex flex-col gap-1">
+    <aside className="shrink-0 border-b md:border-b-0 md:border-r border-[var(--color-border)] px-4 py-3 md:w-56 md:px-5 md:py-6 flex flex-col gap-3 md:gap-8">
+      <div className="flex items-center justify-between">
+        <h1 className="font-display text-xl font-bold">
+          Broadcast<span className="text-[var(--color-signal)]">Flow</span>
+        </h1>
+        <button
+          type="button"
+          className="md:hidden px-3 py-1.5 rounded-lg border border-[var(--color-border)] text-sm"
+          aria-expanded={menuOpen}
+          aria-controls={navId}
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          Menu
+        </button>
+      </div>
+      <nav
+        id={navId}
+        aria-label="Main"
+        className={`${menuOpen ? "flex" : "hidden"} md:flex flex-col gap-1`}
+      >
         {LINKS.map((link) => (
           <NavLink
             key={link.to}
