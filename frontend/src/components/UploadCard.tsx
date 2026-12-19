@@ -86,6 +86,9 @@ export function UploadCard({ onUploaded }: UploadCardProps) {
         </select>
       </div>
 
+      {/* Drag-and-drop is a mouse shortcut; the file input inside is the
+          keyboard route, so drop handlers on this label are fine. */}
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
       <label
         onDragOver={(e) => {
           e.preventDefault(); // allow dropping here
@@ -116,9 +119,7 @@ export function UploadCard({ onUploaded }: UploadCardProps) {
       </label>
 
       {mutation.isPending && (
-        <p role="status" className="text-sm text-[var(--color-muted)] mt-4">
-          Reading file…
-        </p>
+        <output className="block text-sm text-[var(--color-muted)] mt-4">Reading file…</output>
       )}
 
       {error && (
@@ -129,12 +130,12 @@ export function UploadCard({ onUploaded }: UploadCardProps) {
 
       {mutation.data && !localError && (
         <div className="mt-4 flex flex-col gap-2">
-          <div className="flex gap-2" role="status">
+          <output className="flex gap-2">
             <Badge tone="signal">✓ {mutation.data.valid_count} valid</Badge>
             {mutation.data.invalid_count > 0 && (
               <Badge tone="danger">⚠ {mutation.data.invalid_count} invalid</Badge>
             )}
-          </div>
+          </output>
           {invalid.length > 0 && (
             <details className="text-sm">
               <summary className="cursor-pointer text-[var(--color-muted)]">

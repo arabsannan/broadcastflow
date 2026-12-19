@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 
 const LINKS = [
   { to: "/", label: "Dashboard" },
@@ -21,9 +21,9 @@ export function Sidebar() {
   return (
     <aside className="shrink-0 border-b md:border-b-0 md:border-r border-[var(--color-border)] px-4 py-3 md:w-56 md:px-5 md:py-6 flex flex-col gap-3 md:gap-8">
       <div className="flex items-center justify-between">
-        <h1 className="font-display text-xl font-bold">
+        <Link to="/" className="font-display text-xl font-bold" aria-label="BroadcastFlow home">
           Broadcast<span className="text-[var(--color-signal)]">Flow</span>
-        </h1>
+        </Link>
         <button
           type="button"
           className="md:hidden px-3 py-1.5 rounded-lg border border-[var(--color-border)] text-sm"

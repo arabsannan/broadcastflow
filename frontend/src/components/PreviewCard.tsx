@@ -54,9 +54,7 @@ export function PreviewCard({ preview, template }: PreviewCardProps) {
         </p>
       )}
       {template.trim() && !data && !preview.isError && (
-        <p role="status" className="text-sm text-[var(--color-muted)]">
-          Rendering preview…
-        </p>
+        <output className="block text-sm text-[var(--color-muted)]">Rendering preview…</output>
       )}
       {preview.isError && (
         <p role="alert" className="text-sm text-[var(--color-danger)] mb-3">
@@ -71,11 +69,11 @@ export function PreviewCard({ preview, template }: PreviewCardProps) {
         </p>
       )}
       {data && Object.entries(data.missing_values).map(([field, count]) => (
-        <p key={field} role="status" className="text-sm text-amber-700 mb-3">
+        <output key={field} className="block text-sm text-amber-700 mb-3">
           {count} {count === 1 ? "contact has" : "contacts have"} no value for{" "}
           <span className="merge-token">{"{{" + field + "}}"}</span>. Their message will have a
           gap there.
-        </p>
+        </output>
       ))}
       {data && (
         <div

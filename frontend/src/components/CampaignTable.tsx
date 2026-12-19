@@ -15,13 +15,14 @@ export function CampaignTable({ campaigns }: CampaignTableProps) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm min-w-[32rem]">
+        <caption className="sr-only">Campaigns, newest first</caption>
         <thead>
           <tr className="text-left text-xs uppercase tracking-wide text-[var(--color-muted)] border-b border-[var(--color-border)]">
-            <th className="py-2 font-medium">Campaign</th>
-            <th className="py-2 font-medium">Status</th>
-            <th className="py-2 font-medium">Sent</th>
-            <th className="py-2 font-medium">Failed</th>
-            <th className="py-2 font-medium">Created</th>
+            <th scope="col" className="py-2 font-medium">Campaign</th>
+            <th scope="col" className="py-2 font-medium">Status</th>
+            <th scope="col" className="py-2 font-medium">Sent</th>
+            <th scope="col" className="py-2 font-medium">Failed</th>
+            <th scope="col" className="py-2 font-medium">Created</th>
           </tr>
         </thead>
         <tbody>

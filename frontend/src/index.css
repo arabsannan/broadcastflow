@@ -23,9 +23,9 @@
   --color-border: #e2e8f0;
   --color-ink: #0f172a;
   --color-muted: #64748b;
-  --color-signal: #059669;
+  --color-signal: #047857; /* emerald-700: 5.5:1 with white, 5.2:1 on signal-soft */
   --color-signal-soft: #ecfdf5;
-  --color-danger: #dc2626;
+  --color-danger: #b91c1c; /* red-700: at least 4.5:1 on white and danger-soft */
   --color-danger-soft: #fef2f2;
 
   --font-display: "Space Grotesk", sans-serif;
