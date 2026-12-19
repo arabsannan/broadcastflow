@@ -1,14 +1,15 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   cancelCampaign,
   createCampaign,
   getCampaign,
+  getCampaignRecipients,
   listCampaigns,
   resumeCampaign,
   retryFailedRecipients,
 } from "../services/api";
 import { isActiveCampaign } from "../lib/campaignStatus";
-import type { CampaignStatus } from "../types";
+import type { CampaignStatus, RecipientStatus } from "../types";
 import { queryKeys } from "./queryKeys";
 
 export const ACTIVE_POLL_MS = 1500;
@@ -53,15 +54,38 @@ export function useCreateCampaign() {
 
 export function useCancelCampaign() {
   const onChanged = useCampaignChanged();
-  return useMutation({ mutationFn: cancelCampaign, onSuccess: onChanged });
+  return useMutation({ mutationFn: (id: string) => cancelCampaign(id), onSuccess: onChanged });
 }
 
 export function useResumeCampaign() {
   const onChanged = useCampaignChanged();
-  return useMutation({ mutationFn: resumeCampaign, onSuccess: onChanged });
+  return useMutation({ mutationFn: (id: string) => resumeCampaign(id), onSuccess: onChanged });
 }
 
 export function useRetryFailed() {
   const onChanged = useCampaignChanged();
-  return useMutation({ mutationFn: retryFailedRecipients, onSuccess: onChanged });
+  return useMutation({
+    mutationFn: (id: string) => retryFailedRecipients(id),
+    onSuccess: onChanged,
+  });
+}
+
+export const RECIPIENTS_PAGE_SIZE = 50;
+
+/** One page of a campaign's recipients; polls while the campaign is active. */
+export function useRecipients(
+  id: string,
+  { status, offset, active }: { status: RecipientStatus | null; offset: number; active: boolean }
+) {
+  return useQuery({
+    queryKey: queryKeys.recipients(id, status ?? "all", offset),
+    queryFn: () =>
+      getCampaignRecipients(id, {
+        status: status ?? undefined,
+        limit: RECIPIENTS_PAGE_SIZE,
+        offset,
+      }),
+    placeholderData: keepPreviousData,
+    refetchInterval: active ? ACTIVE_POLL_MS : false,
+  });
 }

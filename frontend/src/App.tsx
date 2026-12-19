@@ -4,6 +4,7 @@ import { ServerStatusBanner } from "./components/ServerStatusBanner";
 import { Dashboard } from "./pages/Dashboard";
 import { Campaign } from "./pages/Campaign";
 import { History } from "./pages/History";
+import { CampaignDetail } from "./pages/CampaignDetail";
 
 function App() {
   return (
@@ -15,6 +16,7 @@ function App() {
           <Route path="/" element={<Dashboard />} />
           <Route path="/campaign" element={<Campaign />} />
           <Route path="/history" element={<History />} />
+          <Route path="/campaigns/:id" element={<CampaignDetail />} />
         </Routes>
       </main>
     </div>

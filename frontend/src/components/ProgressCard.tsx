@@ -5,9 +5,10 @@ import { CAMPAIGN_STATUS_TONE } from "../lib/campaignStatus";
 
 interface ProgressCardProps {
   campaignId: string;
+  eyebrow?: string;
 }
 
-export function ProgressCard({ campaignId }: ProgressCardProps) {
+export function ProgressCard({ campaignId, eyebrow }: ProgressCardProps) {
   const { data } = useCampaign(campaignId);
 
   if (!data) return null;
@@ -15,7 +16,7 @@ export function ProgressCard({ campaignId }: ProgressCardProps) {
   const percent = data.total === 0 ? 0 : Math.round(((data.sent + data.failed) / data.total) * 100);
 
   return (
-    <Card eyebrow="Step 4" title="Send progress">
+    <Card eyebrow={eyebrow} title="Send progress">
       <div className="flex items-center justify-between mb-3">
         <Badge tone={CAMPAIGN_STATUS_TONE[data.status]}>{data.status}</Badge>
         <span className="font-mono text-xs text-[var(--color-muted)]">{percent}%</span>

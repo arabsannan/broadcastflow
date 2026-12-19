@@ -6,9 +6,7 @@ export function sendBlocker(state: {
   unknownPlaceholders: string[];
   tooLong: number;
   connected: boolean;
-  alreadyStarted: boolean;
 }): string | null {
-  if (state.alreadyStarted) return "This campaign has started. Upload a file to start another.";
   if (!state.hasUpload) return "Upload your contacts first.";
   if (state.validCount === 0) return "None of the uploaded contacts are valid.";
   if (!state.template.trim()) return "Write a message template first.";
