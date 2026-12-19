@@ -7,6 +7,7 @@ export interface AppConfig {
   message_delay_seconds: number;
   max_template_length: number;
   max_message_length: number;
+  max_upload_bytes: number;
 }
 
 export interface Body_upload_contacts_api_upload_post {

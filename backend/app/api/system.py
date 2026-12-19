@@ -21,4 +21,5 @@ def get_config() -> AppConfig:
         message_delay_seconds=settings.message_delay_seconds,
         max_template_length=MAX_TEMPLATE_LENGTH,
         max_message_length=MAX_MESSAGE_LENGTH,
+        max_upload_bytes=settings.max_upload_bytes,
     )

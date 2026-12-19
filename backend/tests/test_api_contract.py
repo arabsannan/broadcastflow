@@ -149,10 +149,12 @@ def test_endpoint_failure(client, name):
 def test_config_exposes_only_what_the_ui_needs(client, monkeypatch):
     monkeypatch.setattr("app.core.config.settings.sender", "selenium")
     monkeypatch.setattr("app.core.config.settings.message_delay_seconds", 4.5)
+    monkeypatch.setattr("app.core.config.settings.max_upload_bytes", 1000)
 
     assert client.get("/api/config").json() == {
         "sender": "selenium",
         "message_delay_seconds": 4.5,
         "max_template_length": 4096,
         "max_message_length": 4096,
+        "max_upload_bytes": 1000,
     }
