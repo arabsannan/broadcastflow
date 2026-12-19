@@ -1,0 +1,108 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as api from "../services/api";
+import type { PreviewResponse, UploadResponse } from "../types";
+import { campaign, whatsapp } from "../test/fixtures";
+import { renderWithClient } from "../test/utils";
+import { Campaign } from "./Campaign";
+
+vi.mock("../services/api");
+
+const UPLOAD: UploadResponse = {
+  import_id: "i1",
+  fields: ["name", "phone"],
+  total: 2,
+  valid_count: 2,
+  invalid_count: 0,
+  contacts: [],
+};
+
+function preview(overrides: Partial<PreviewResponse> = {}): PreviewResponse {
+  return {
+    items: [{ name: "Ama", phone: "+233241234567", rendered_message: "Hi Ama, " }],
+    unknown_placeholders: [],
+    missing_values: {},
+    too_long: 0,
+    max_message_length: 4096,
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  vi.mocked(api.uploadContacts).mockResolvedValue(UPLOAD);
+  vi.mocked(api.previewTemplate).mockResolvedValue(preview());
+  vi.mocked(api.getConfig).mockResolvedValue({
+    sender: "dry_run",
+    message_delay_seconds: 3,
+    max_template_length: 4096,
+    max_message_length: 4096,
+  });
+  vi.mocked(api.getCampaign).mockResolvedValue(campaign({ status: "running" }));
+});
+
+async function uploadFile() {
+  renderWithClient(<Campaign />);
+  const input = screen.getByLabelText(/Drop a \.csv or \.xlsx file/);
+  await userEvent.upload(input, new File(["Name,Number"], "c.csv", { type: "text/csv" }));
+}
+
+const sendButton = () => screen.getByRole("button", { name: /Review and send|Campaign started/ });
+
+describe("Campaign page send flow", () => {
+  it("blocks sending while WhatsApp is disconnected and says why", async () => {
+    vi.mocked(api.getWhatsAppStatus).mockResolvedValue(whatsapp("disconnected"));
+    await uploadFile();
+
+    expect(await screen.findByText("Connect WhatsApp above before sending.")).toBeInTheDocument();
+    expect(sendButton()).toBeDisabled();
+  });
+
+  it("blocks sending when the template uses fields the contacts don't have", async () => {
+    vi.mocked(api.getWhatsAppStatus).mockResolvedValue(whatsapp("connected"));
+    vi.mocked(api.previewTemplate).mockResolvedValue(preview({ unknown_placeholders: ["shoe"] }));
+    await uploadFile();
+
+    expect(await screen.findByText(/Remove \{\{shoe\}\}/)).toBeInTheDocument();
+    expect(sendButton()).toBeDisabled();
+  });
+
+  it("never starts a campaign without confirmation", async () => {
+    vi.mocked(api.getWhatsAppStatus).mockResolvedValue(whatsapp("connected"));
+    await uploadFile();
+    await waitFor(() => expect(sendButton()).toBeEnabled());
+
+    await userEvent.click(sendButton());
+
+    expect(await screen.findByRole("dialog", { name: "Send to 2 people?" })).toBeInTheDocument();
+    expect(api.createCampaign).not.toHaveBeenCalled();
+  });
+
+  it("starts after confirmation and keeps Send disabled", async () => {
+    vi.mocked(api.getWhatsAppStatus).mockResolvedValue(whatsapp("connected"));
+    vi.mocked(api.createCampaign).mockResolvedValue(campaign({ id: "new", status: "pending" }));
+    await uploadFile();
+    await waitFor(() => expect(sendButton()).toBeEnabled());
+    await userEvent.click(sendButton());
+
+    await userEvent.click(screen.getByLabelText(/consent to message them/));
+    await userEvent.click(screen.getByRole("button", { name: "Send to 2 people" }));
+
+    await waitFor(() => expect(api.createCampaign).toHaveBeenCalledWith("i1", "Hi {{name}}, "));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sendButton()).toBeDisabled();
+    expect(sendButton()).toHaveTextContent("Campaign started");
+  });
+
+  it("returns focus to Send when the dialog is cancelled", async () => {
+    vi.mocked(api.getWhatsAppStatus).mockResolvedValue(whatsapp("connected"));
+    await uploadFile();
+    await waitFor(() => expect(sendButton()).toBeEnabled());
+    await userEvent.click(sendButton());
+
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(sendButton()).toHaveFocus();
+  });
+});

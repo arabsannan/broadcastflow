@@ -2,6 +2,13 @@
 // Source: the backend's Pydantic schemas (backend/app/models/schemas.py).
 // Regenerate from backend/: python scripts/generate_ts_types.py
 
+export interface AppConfig {
+  sender: "selenium" | "dry_run";
+  message_delay_seconds: number;
+  max_template_length: number;
+  max_message_length: number;
+}
+
 export interface Body_upload_contacts_api_upload_post {
   file: string;
   default_region?: string | null;

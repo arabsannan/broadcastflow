@@ -43,6 +43,7 @@ def _campaign_with_a_failure(client) -> str:
 
 SUCCESS_CASES = {
     "health": lambda c: c.get("/api/health"),
+    "config": lambda c: c.get("/api/config"),
     "upload": lambda c: c.post("/api/upload", files={"file": ("c.csv", CSV, "text/csv")}),
     "preview": lambda c: c.post(
         "/api/preview", json={"import_id": _upload(c), "template": "Hi {{name}}"}
@@ -65,6 +66,7 @@ SUCCESS_CASES = {
 
 FAILURE_CASES = {
     "health": (lambda c: c.get("/api/health", headers={"Host": "evil.com"}), 400, "invalid_host"),
+    "config": (lambda c: c.get("/api/config", headers={"Host": "evil.com"}), 400, "invalid_host"),
     "upload": (
         lambda c: c.post("/api/upload", files={"file": ("c.txt", b"x", "text/plain")}),
         400,
@@ -142,3 +144,15 @@ def test_endpoint_failure(client, name):
 
     assert response.status_code == status
     assert response.json()["code"] == code
+
+
+def test_config_exposes_only_what_the_ui_needs(client, monkeypatch):
+    monkeypatch.setattr("app.core.config.settings.sender", "selenium")
+    monkeypatch.setattr("app.core.config.settings.message_delay_seconds", 4.5)
+
+    assert client.get("/api/config").json() == {
+        "sender": "selenium",
+        "message_delay_seconds": 4.5,
+        "max_template_length": 4096,
+        "max_message_length": 4096,
+    }
