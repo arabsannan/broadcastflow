@@ -147,7 +147,7 @@ describe("PreviewCard", () => {
     expect(screen.getByText("1 of 3")).toBeInTheDocument();
   });
 
-  it("keeps the warnings and dims a stale result", () => {
+  it("keeps the warnings and an undimmed stale result while the next loads", () => {
     renderCard(
       response(FIVE, { too_long: 2, missing_values: { company: 3 } }),
       "i1",
@@ -158,7 +158,7 @@ describe("PreviewCard", () => {
     expect(screen.getByText(/contacts have no value for/)).toBeInTheDocument();
     const busy = shownMessage().closest("[aria-busy]");
     expect(busy).toHaveAttribute("aria-busy", "true");
-    expect(busy).toHaveClass("opacity-60");
+    expect(busy).not.toHaveClass("opacity-60");
   });
 
   it("keeps the loading and error states", () => {

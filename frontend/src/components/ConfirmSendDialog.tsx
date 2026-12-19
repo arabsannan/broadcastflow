@@ -6,6 +6,8 @@ interface ConfirmSendDialogProps {
   open: boolean;
   recipients: number;
   sampleMessage: string | null;
+  /** The latest template is still being checked: sending waits for it. */
+  checking?: boolean;
   delaySeconds: number | null;
   sending: boolean;
   onConfirm: () => void;
@@ -21,6 +23,7 @@ export function ConfirmSendDialog({
   open,
   recipients,
   sampleMessage,
+  checking = false,
   delaySeconds,
   sending,
   onConfirm,
@@ -54,7 +57,10 @@ export function ConfirmSendDialog({
         Send to {people}?
       </h2>
       <dl className="text-sm flex flex-col gap-3 mb-4">
-        {sampleMessage !== null && (
+        {checking && (
+          <output className="block text-[var(--color-muted)]">Checking the latest message…</output>
+        )}
+        {!checking && sampleMessage !== null && (
           <div>
             <dt className="text-[var(--color-muted)] mb-1">The first person will receive</dt>
             <dd className="rounded-xl bg-[var(--color-surface)] p-3 whitespace-pre-wrap break-words">
@@ -82,7 +88,7 @@ export function ConfirmSendDialog({
         <Button variant="secondary" onClick={onCancel} disabled={sending}>
           Cancel
         </Button>
-        <Button onClick={onConfirm} disabled={!consent || sending}>
+        <Button onClick={onConfirm} disabled={!consent || sending || checking}>
           {sending ? "Starting…" : `Send to ${people}`}
         </Button>
       </div>
