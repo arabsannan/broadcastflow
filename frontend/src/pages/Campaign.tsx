@@ -75,7 +75,9 @@ export function Campaign() {
         onChange={setTemplate}
         fields={upload?.fields ?? DEFAULT_FIELDS}
       />
-      {upload && <PreviewCard preview={preview} template={template} />}
+      {upload && (
+        <PreviewCard preview={preview} template={template} importId={upload.import_id} />
+      )}
       {upload && <ConnectionCard eyebrow="Before sending" />}
 
       {upload && (
