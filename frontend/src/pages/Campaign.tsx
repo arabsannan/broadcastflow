@@ -29,8 +29,12 @@ export function Campaign() {
   const whatsapp = useWhatsAppStatus();
   const config = useConfig();
 
-  const previewReady = preview.data !== undefined && !preview.isStale;
-  const blocker = upload && template.trim() && !previewReady
+  const previewReady = preview.data !== undefined && !preview.isStale && !preview.isPlaceholderData;
+  const checking = Boolean(upload && template.trim()) && !previewReady;
+  // While typing, the send bar keeps the last check's answer instead of
+  // flashing "Checking…"; only the very first check has nothing to show yet.
+  // The confirm dialog still waits for the latest check before it can send.
+  const blocker = checking && preview.data === undefined
     ? "Checking the template…"
     : sendBlocker({
         hasUpload: upload !== null,
@@ -117,9 +121,11 @@ export function Campaign() {
 
       {upload && (
         <ConfirmSendDialog
-          open={confirming}
+          // A problem found by the latest check closes the dialog; the send bar says why.
+          open={confirming && blocker === null}
           recipients={upload.valid_count}
           sampleMessage={preview.data?.items[0]?.rendered_message ?? null}
+          checking={checking}
           delaySeconds={config.data?.message_delay_seconds ?? null}
           sending={send.isPending}
           onConfirm={confirmSend}
