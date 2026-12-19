@@ -48,16 +48,16 @@ export function ConfirmSendDialog({
       ref={dialogRef}
       aria-labelledby={titleId}
       onClose={onCancel}
-      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border border-[var(--color-border)] p-6 backdrop:bg-black/40"
+      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-6 text-[var(--color-ink)] backdrop:bg-[var(--color-backdrop)]"
     >
-      <h2 id={titleId} className="font-display text-lg font-semibold mb-3">
+      <h2 id={titleId} className="font-display text-2xl font-medium mb-3">
         Send to {people}?
       </h2>
       <dl className="text-sm flex flex-col gap-3 mb-4">
         {sampleMessage !== null && (
           <div>
             <dt className="text-[var(--color-muted)] mb-1">The first person will receive</dt>
-            <dd className="rounded-lg bg-[var(--color-surface)] p-3 whitespace-pre-wrap">
+            <dd className="rounded-xl bg-[var(--color-surface)] p-3 whitespace-pre-wrap break-words">
               {sampleMessage}
             </dd>
           </div>

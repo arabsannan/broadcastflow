@@ -15,6 +15,7 @@ import { TemplateEditor } from "../components/TemplateEditor";
 import { UploadCard } from "../components/UploadCard";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
+import { PageHeader } from "../components/ui/PageHeader";
 
 export function Campaign() {
   const [upload, setUpload] = useState<UploadResponse | null>(null);
@@ -59,13 +60,12 @@ export function Campaign() {
   }
 
   return (
-    <div className="flex flex-col gap-6 max-w-2xl">
-      <div>
-        <h1 className="font-display text-2xl font-bold">New campaign</h1>
-        <p className="text-sm text-[var(--color-muted)] mt-1">
-          Upload contacts, write one template, send to everyone.
-        </p>
-      </div>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+      <PageHeader
+        eyebrow="Four steps"
+        title="New campaign"
+        description="Upload contacts, write one message, check it, and send it to everyone."
+      />
 
       <UploadCard
         onUploaded={setUpload}

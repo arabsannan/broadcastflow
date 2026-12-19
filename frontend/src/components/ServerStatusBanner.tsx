@@ -9,7 +9,7 @@ export function ServerStatusBanner() {
   return (
     <div
       role="alert"
-      className="mb-6 rounded-lg border border-[var(--color-danger)]/30 bg-[var(--color-danger-soft)] px-4 py-3 text-sm text-[var(--color-danger)]"
+      className="mb-6 rounded-xl border border-[var(--color-danger)]/30 bg-[var(--color-danger-soft)] px-4 py-3 text-sm text-[var(--color-danger)]"
     >
       {NETWORK_MESSAGE} This page will update when it is back.
     </div>

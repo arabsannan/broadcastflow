@@ -75,9 +75,9 @@ export function UploadCard({ onUploaded }: UploadCardProps) {
           id={regionId}
           value={region}
           onChange={handleRegionChange}
-          className="border border-[var(--color-border)] rounded-lg px-3 py-2 bg-[var(--color-surface)] text-sm"
+          className="field"
         >
-          <option value="">None: every number must start with + and its country code</option>
+          <option value="">None: numbers must start with +</option>
           {COUNTRY_OPTIONS.map((country) => (
             <option key={country.code} value={country.code}>
               {country.name}
@@ -96,10 +96,10 @@ export function UploadCard({ onUploaded }: UploadCardProps) {
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={handleDrop}
-        className={`flex flex-col items-center justify-center gap-2 border border-dashed rounded-lg py-8 px-4 text-center cursor-pointer transition-colors focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 ${
+        className={`flex flex-col items-center justify-center gap-2 border-2 border-dashed rounded-2xl py-10 px-4 text-center cursor-pointer transition-colors focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--color-accent)] ${
           dragging
-            ? "border-[var(--color-ink)] bg-[var(--color-surface)]"
-            : "border-[var(--color-border)] hover:bg-[var(--color-surface)]"
+            ? "border-[var(--color-primary)] bg-[var(--color-primary-soft)]"
+            : "border-[var(--color-border-strong)]/50 bg-[var(--color-raised)] hover:border-[var(--color-primary)]"
         }`}
       >
         <span className="text-sm text-[var(--color-muted)]">
