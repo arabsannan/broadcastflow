@@ -17,7 +17,7 @@ import io
 import logging
 import threading
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 
 from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.db.connection import transaction
@@ -131,6 +131,16 @@ def _ensure_connected(sender: MessageSender) -> None:
         )
 
 
+def default_campaign_name(created: datetime, tz: tzinfo | None = None) -> str:
+    """ "Campaign Dec 18, 21:05", in this computer's time zone by default.
+
+    BroadcastFlow runs on the user's own machine, so local server time is the
+    user's time and matches the "Created" column the UI shows. `created_at`
+    itself stays in UTC.
+    """
+    return f"Campaign {created.astimezone(tz):%b %d, %H:%M}"
+
+
 def _insert_campaign(
     import_id: str | None, template: str, name: str | None, people: list[NewRecipient]
 ) -> CampaignStatus:
@@ -139,7 +149,7 @@ def _insert_campaign(
     record = CampaignRecord(
         id=str(uuid.uuid4()),
         import_id=import_id,
-        name=name or f"Campaign {now.strftime('%b %d, %H:%M')}",
+        name=name or default_campaign_name(now),
         template=template,
         status="pending",
         current_contact=None,
