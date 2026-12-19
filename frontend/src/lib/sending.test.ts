@@ -8,7 +8,6 @@ const ready = {
   unknownPlaceholders: [] as string[],
   tooLong: 0,
   connected: true,
-  alreadyStarted: false,
 };
 
 describe("sendBlocker", () => {
@@ -17,7 +16,6 @@ describe("sendBlocker", () => {
   });
 
   it.each([
-    [{ alreadyStarted: true }, /has started/],
     [{ hasUpload: false }, /Upload your contacts/],
     [{ validCount: 0 }, /None of the uploaded contacts/],
     [{ template: "  " }, /Write a message template/],

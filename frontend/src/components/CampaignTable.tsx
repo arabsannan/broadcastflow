@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import type { CampaignStatus } from "../types";
 import { Badge } from "./ui/Badge";
 import { CAMPAIGN_STATUS_TONE } from "../lib/campaignStatus";
@@ -25,7 +26,11 @@ export function CampaignTable({ campaigns }: CampaignTableProps) {
       <tbody>
         {campaigns.map((c) => (
           <tr key={c.id} className="border-b border-[var(--color-border)] last:border-0">
-            <td className="py-3 font-medium">{c.name}</td>
+            <td className="py-3 font-medium">
+              <Link to={`/campaigns/${c.id}`} className="hover:underline">
+                {c.name}
+              </Link>
+            </td>
             <td className="py-3">
               <Badge tone={CAMPAIGN_STATUS_TONE[c.status]}>{c.status}</Badge>
             </td>

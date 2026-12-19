@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useCreateCampaign } from "../hooks/useCampaigns";
 import { useConfig } from "../hooks/useConfig";
 import { usePreview } from "../hooks/usePreview";
@@ -10,7 +11,6 @@ import type { UploadResponse } from "../types";
 import { ConfirmSendDialog } from "../components/ConfirmSendDialog";
 import { ConnectionCard } from "../components/ConnectionCard";
 import { PreviewCard } from "../components/PreviewCard";
-import { ProgressCard } from "../components/ProgressCard";
 import { TemplateEditor } from "../components/TemplateEditor";
 import { UploadCard } from "../components/UploadCard";
 import { Button } from "../components/ui/Button";
@@ -19,9 +19,9 @@ import { Card } from "../components/ui/Card";
 export function Campaign() {
   const [upload, setUpload] = useState<UploadResponse | null>(null);
   const [template, setTemplate] = useState("Hi {{name}}, ");
-  const [campaignId, setCampaignId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const sendButton = useRef<HTMLButtonElement>(null);
+  const navigate = useNavigate();
 
   const send = useCreateCampaign();
   const preview = usePreview(upload?.import_id ?? null, template);
@@ -38,9 +38,6 @@ export function Campaign() {
         unknownPlaceholders: preview.data?.unknown_placeholders ?? [],
         tooLong: preview.data?.too_long ?? 0,
         connected: whatsapp.data?.state === "connected",
-        // Once a campaign has started for this upload, a second click can't
-        // start a duplicate. Uploading a new file resets it.
-        alreadyStarted: campaignId !== null,
       });
 
   function closeDialog() {
@@ -53,10 +50,9 @@ export function Campaign() {
     send.mutate(
       { importId: upload.import_id, template },
       {
-        onSuccess: (campaign) => {
-          setCampaignId(campaign.id);
-          closeDialog();
-        },
+        // Follow the campaign on its own page; leaving the form behind also
+        // means it can't be submitted twice.
+        onSuccess: (campaign) => navigate(`/campaigns/${campaign.id}`),
         onError: closeDialog,
       }
     );
@@ -72,10 +68,7 @@ export function Campaign() {
       </div>
 
       <UploadCard
-        onUploaded={(result) => {
-          setUpload(result);
-          setCampaignId(null);
-        }}
+        onUploaded={setUpload}
       />
       <TemplateEditor
         value={template}
@@ -101,7 +94,7 @@ export function Campaign() {
               onClick={() => setConfirming(true)}
               disabled={blocker !== null || send.isPending}
             >
-              {campaignId ? "Campaign started" : "Review and send"}
+              Review and send
             </Button>
           </div>
           {send.isError && (
@@ -123,8 +116,6 @@ export function Campaign() {
           onCancel={closeDialog}
         />
       )}
-
-      {campaignId && <ProgressCard campaignId={campaignId} />}
     </div>
   );
 }

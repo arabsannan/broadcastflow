@@ -1,5 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../services/api";
 import type { PreviewResponse, UploadResponse } from "../types";
@@ -42,12 +43,17 @@ beforeEach(() => {
 });
 
 async function uploadFile() {
-  renderWithClient(<Campaign />);
+  renderWithClient(
+    <Routes>
+      <Route path="/" element={<Campaign />} />
+      <Route path="/campaigns/:id" element={<p>Campaign detail page</p>} />
+    </Routes>
+  );
   const input = screen.getByLabelText(/Drop a \.csv or \.xlsx file/);
   await userEvent.upload(input, new File(["Name,Number"], "c.csv", { type: "text/csv" }));
 }
 
-const sendButton = () => screen.getByRole("button", { name: /Review and send|Campaign started/ });
+const sendButton = () => screen.getByRole("button", { name: "Review and send" });
 
 describe("Campaign page send flow", () => {
   it("blocks sending while WhatsApp is disconnected and says why", async () => {
@@ -78,7 +84,7 @@ describe("Campaign page send flow", () => {
     expect(api.createCampaign).not.toHaveBeenCalled();
   });
 
-  it("starts after confirmation and keeps Send disabled", async () => {
+  it("starts after confirmation and goes to the campaign's page", async () => {
     vi.mocked(api.getWhatsAppStatus).mockResolvedValue(whatsapp("connected"));
     vi.mocked(api.createCampaign).mockResolvedValue(campaign({ id: "new", status: "pending" }));
     await uploadFile();
@@ -89,9 +95,8 @@ describe("Campaign page send flow", () => {
     await userEvent.click(screen.getByRole("button", { name: "Send to 2 people" }));
 
     await waitFor(() => expect(api.createCampaign).toHaveBeenCalledWith("i1", "Hi {{name}}, "));
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(sendButton()).toBeDisabled();
-    expect(sendButton()).toHaveTextContent("Campaign started");
+    expect(await screen.findByText("Campaign detail page")).toBeInTheDocument();
+    expect(api.createCampaign).toHaveBeenCalledTimes(1);
   });
 
   it("returns focus to Send when the dialog is cancelled", async () => {
