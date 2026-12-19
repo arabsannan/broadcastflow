@@ -60,52 +60,60 @@ export function Campaign() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      <PageHeader
-        eyebrow="Four steps"
-        title="New campaign"
-        description="Upload contacts, write one message, check it, and send it to everyone."
-      />
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader title="New campaign" />
 
-      <UploadCard
-        onUploaded={setUpload}
-      />
-      <TemplateEditor
-        value={template}
-        onChange={setTemplate}
-        fields={upload?.fields ?? DEFAULT_FIELDS}
-      />
-      {upload && (
-        <PreviewCard preview={preview} template={template} importId={upload.import_id} />
-      )}
-      {upload && <ConnectionCard eyebrow="Before sending" />}
+      {/* Two columns on wide screens: set up on the left, check and send on
+          the right. Below lg the columns stack in the same order. */}
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-6">
+          <UploadCard onUploaded={setUpload} />
+          <TemplateEditor
+            value={template}
+            onChange={setTemplate}
+            fields={upload?.fields ?? DEFAULT_FIELDS}
+          />
+        </div>
 
-      {upload && (
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-[var(--color-muted)]" aria-live="polite">
-              {blocker ?? (
-                <>
-                  Ready to send to <span className="font-mono">{upload.valid_count}</span>{" "}
-                  recipients.
-                </>
-              )}
-            </p>
-            <Button
-              ref={sendButton}
-              onClick={() => setConfirming(true)}
-              disabled={blocker !== null || send.isPending}
-            >
-              Review and send
-            </Button>
-          </div>
-          {send.isError && (
-            <p role="alert" className="text-sm text-[var(--color-danger)] mt-3">
-              {getErrorMessage(send.error)}
-            </p>
+        <div className="flex min-w-0 flex-col gap-6">
+          {upload ? (
+            <>
+              <PreviewCard preview={preview} template={template} importId={upload.import_id} />
+              <ConnectionCard eyebrow="Before sending" />
+              <Card>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-sm text-[var(--color-muted)]" aria-live="polite">
+                    {blocker ?? (
+                      <>
+                        Ready to send to <span className="font-mono">{upload.valid_count}</span>{" "}
+                        recipients.
+                      </>
+                    )}
+                  </p>
+                  <Button
+                    ref={sendButton}
+                    onClick={() => setConfirming(true)}
+                    disabled={blocker !== null || send.isPending}
+                  >
+                    Review and send
+                  </Button>
+                </div>
+                {send.isError && (
+                  <p role="alert" className="text-sm text-[var(--color-danger)] mt-3">
+                    {getErrorMessage(send.error)}
+                  </p>
+                )}
+              </Card>
+            </>
+          ) : (
+            <Card eyebrow="Step 3" title="Preview">
+              <p className="text-sm text-[var(--color-muted)]">
+                Upload your contacts to see each message exactly as it will be sent.
+              </p>
+            </Card>
           )}
-        </Card>
-      )}
+        </div>
+      </div>
 
       {upload && (
         <ConfirmSendDialog
