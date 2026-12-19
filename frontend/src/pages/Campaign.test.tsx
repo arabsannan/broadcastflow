@@ -38,6 +38,7 @@ beforeEach(() => {
     message_delay_seconds: 3,
     max_template_length: 4096,
     max_message_length: 4096,
+    max_upload_bytes: 2097152,
   });
   vi.mocked(api.getCampaign).mockResolvedValue(campaign({ status: "running" }));
 });
@@ -49,7 +50,7 @@ async function uploadFile() {
       <Route path="/campaigns/:id" element={<p>Campaign detail page</p>} />
     </Routes>
   );
-  const input = screen.getByLabelText(/Drop a \.csv or \.xlsx file/);
+  const input = screen.getByLabelText("Choose a contacts file (.csv or .xlsx)");
   await userEvent.upload(input, new File(["Name,Number"], "c.csv", { type: "text/csv" }));
 }
 

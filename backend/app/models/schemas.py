@@ -128,3 +128,4 @@ class AppConfig(ApiModel):
     message_delay_seconds: float
     max_template_length: int
     max_message_length: int
+    max_upload_bytes: int

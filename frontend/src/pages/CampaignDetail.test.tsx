@@ -44,6 +44,7 @@ beforeEach(() => {
     message_delay_seconds: 3,
     max_template_length: 4096,
     max_message_length: 4096,
+    max_upload_bytes: 2097152,
   });
 });
 
