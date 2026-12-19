@@ -1,7 +1,9 @@
 """C5: every spreadsheet column is a merge field."""
 
+import io
 import sqlite3
 
+import pandas as pd
 import pytest
 
 from app.core.errors import InvalidInputError
@@ -54,6 +56,33 @@ def test_name_and_number_only_files_have_no_extra_fields():
 
     assert contact.fields == {}
     assert template_service.available_fields([contact]) == ["name", "phone"]
+
+
+@pytest.mark.parametrize("filename", ["c.csv", "c.xlsx"])
+def test_columns_without_a_header_are_not_merge_fields(filename):
+    # A stray value in a column with no heading (pandas calls it "Unnamed: 2")
+    # isn't something a template can name, so it must not become {{unnamed_2}}.
+    frame = pd.DataFrame(
+        [["Ama", "+233241234567", "Accra", "stray"]],
+        columns=["Name", "Number", "City", ""],
+    )
+    if filename.endswith(".csv"):
+        data = frame.to_csv(index=False).encode("utf-8")
+    else:
+        buffer = io.BytesIO()
+        frame.to_excel(buffer, index=False)
+        data = buffer.getvalue()
+
+    (contact,) = parse_contacts_file(filename, data)
+
+    assert contact.fields == {"city": "Accra"}
+    assert template_service.available_fields([contact]) == ["name", "phone", "city"]
+
+
+def test_a_column_named_like_pandas_placeholder_but_with_text_is_kept():
+    (contact,) = _parse("Name,Number,Unnamed column\nAma,+233241234567,x\n")
+
+    assert contact.fields == {"unnamed_column": "x"}
 
 
 @pytest.mark.parametrize(

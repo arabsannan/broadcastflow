@@ -5,6 +5,7 @@ objects. This is the only module that knows about pandas.
 
 import io
 import logging
+import re
 
 import pandas as pd
 
@@ -24,6 +25,8 @@ logger = logging.getLogger(__name__)
 MAX_EXTRA_COLUMNS = 50
 # Field names the Name and Number columns provide.
 _BUILT_IN_FIELDS = frozenset({"name", "phone"})
+# How pandas names a column whose header cell is blank.
+_BLANK_HEADER = re.compile(r"Unnamed: \d+")
 
 
 def parse_contacts_file(
@@ -74,7 +77,9 @@ def parse_contacts_file(
         e164, err = parse_phone(raw_number, default_region)
         is_valid = e164 is not None
         normalized = e164 if e164 is not None else str(raw_number).strip()
-        if is_valid and normalized in seen_numbers:
+        if not raw_name and not normalized:
+            err = "No name or number"  # e.g. only a stray value in another column
+        elif is_valid and normalized in seen_numbers:
             is_valid, err = False, "Duplicate phone number"
         elif is_valid and not raw_name:
             is_valid, err = False, "Missing name"
@@ -105,8 +110,8 @@ def _extra_columns(columns: list[str], used: set[str]) -> dict[str, str]:
     """
     extra: dict[str, str] = {}
     for column in columns:
-        if column in used:
-            continue
+        if column in used or _BLANK_HEADER.fullmatch(str(column)):
+            continue  # a column with no header can't be named in a template
         field = normalize_field_name(column)
         if not field:
             continue  # a header with no usable characters can't be a placeholder
