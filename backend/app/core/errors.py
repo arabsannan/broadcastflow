@@ -13,6 +13,8 @@ Status code convention:
 - 409 `ConflictError`: the request clashes with current state (e.g. a campaign
   is already sending).
 - 413 `PayloadTooLargeError`: an upload exceeds the configured size limit.
+- 429 `RateLimitedError`: too many uploads or campaign starts from one
+  client in the public demo; `Retry-After` says when to try again.
 - 422: request body/params fail schema validation (FastAPI); `detail` is
   FastAPI's list of field errors.
 - 500: anything unexpected. Details are logged, never returned.
@@ -38,6 +40,11 @@ class AppError(Exception):
         if code is not None:
             self.code = code
 
+    @property
+    def headers(self) -> dict[str, str] | None:
+        """Extra response headers for this error, if any."""
+        return None
+
 
 class InvalidInputError(AppError):
     status_code = 400
@@ -59,15 +66,32 @@ class PayloadTooLargeError(AppError):
     code = "payload_too_large"
 
 
+class RateLimitedError(AppError):
+    status_code = 429
+    code = "rate_limited"
+
+    def __init__(self, retry_after_seconds: int) -> None:
+        super().__init__("Too many requests. Please wait a few minutes and try again.")
+        self.retry_after_seconds = retry_after_seconds
+
+    @property
+    def headers(self) -> dict[str, str]:
+        return {"Retry-After": str(self.retry_after_seconds)}
+
+
 _HTTP_STATUS_CODES = {404: "not_found", 405: "method_not_allowed"}
 
 
-def _error_response(status_code: int, detail: object, code: str) -> JSONResponse:
-    return JSONResponse(status_code=status_code, content={"detail": detail, "code": code})
+def _error_response(
+    status_code: int, detail: object, code: str, headers: dict[str, str] | None = None
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status_code, content={"detail": detail, "code": code}, headers=headers
+    )
 
 
 async def _handle_app_error(_: Request, exc: AppError) -> JSONResponse:
-    return _error_response(exc.status_code, exc.message, exc.code)
+    return _error_response(exc.status_code, exc.message, exc.code, exc.headers)
 
 
 async def _handle_validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:

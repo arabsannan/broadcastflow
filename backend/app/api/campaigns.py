@@ -2,9 +2,9 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response
 
-from app.api.dependencies import Sender
+from app.api.dependencies import Sender, limit_campaign_starts
 from app.models.schemas import (
     DEFAULT_RECIPIENTS_PAGE,
     MAX_RECIPIENTS_PAGE,
@@ -22,7 +22,9 @@ from app.services import (
 router = APIRouter()
 
 
-@router.post("/campaigns", response_model=CampaignStatus)
+@router.post(
+    "/campaigns", response_model=CampaignStatus, dependencies=[Depends(limit_campaign_starts)]
+)
 def create_campaign(
     payload: CampaignCreateRequest, background_tasks: BackgroundTasks, sender: Sender
 ) -> CampaignStatus:
@@ -40,7 +42,11 @@ def cancel_campaign(campaign_id: str) -> CampaignStatus:
     return campaign_service.cancel_campaign(campaign_id)
 
 
-@router.post("/campaigns/{campaign_id}/resume", response_model=CampaignStatus)
+@router.post(
+    "/campaigns/{campaign_id}/resume",
+    response_model=CampaignStatus,
+    dependencies=[Depends(limit_campaign_starts)],
+)
 def resume_campaign(
     campaign_id: str, background_tasks: BackgroundTasks, sender: Sender
 ) -> CampaignStatus:
@@ -50,7 +56,11 @@ def resume_campaign(
     return campaign
 
 
-@router.post("/campaigns/{campaign_id}/retry", response_model=CampaignStatus)
+@router.post(
+    "/campaigns/{campaign_id}/retry",
+    response_model=CampaignStatus,
+    dependencies=[Depends(limit_campaign_starts)],
+)
 def retry_failed_recipients(
     campaign_id: str, background_tasks: BackgroundTasks, sender: Sender
 ) -> CampaignStatus:
