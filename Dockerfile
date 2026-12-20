@@ -12,7 +12,8 @@
 FROM node:24-slim AS frontend
 WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci --no-audit --no-fund
+# The npm version the lockfile was made with (as in CI); newer npm rejects it.
+RUN npm install -g npm@11.6.2 --no-audit --no-fund && npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
