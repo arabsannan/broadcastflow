@@ -3,8 +3,9 @@ Serves the built frontend (roadmap F1), so one process runs the whole app.
 
 The React app does its own routing, so a page URL such as `/campaigns/42`
 has no file behind it: any path that isn't a file and doesn't look like one
-gets `index.html`. API paths never fall back, so an unknown `/api/...` URL
-still gets the API's JSON 404. In development the Vite dev server serves
+gets `index.html`. The frontend never claims an `/api` path, so the API
+answers those exactly as it would without a frontend (an unknown path is
+a JSON 404, a wrong method a 405). In development the Vite dev server serves
 the frontend instead, and this does nothing until `npm run build` has run.
 """
 
@@ -14,6 +15,7 @@ from pathlib import Path, PurePath
 from fastapi import FastAPI
 from starlette.exceptions import HTTPException
 from starlette.responses import Response
+from starlette.routing import Match, Mount
 from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
 
@@ -29,8 +31,6 @@ class SinglePageApp(StaticFiles):
     """Static files with a fallback to `index.html` for the app's own routes."""
 
     async def get_response(self, path: str, scope: Scope) -> Response:
-        if _is_api_path(path):
-            raise HTTPException(status_code=404)
         try:
             return await super().get_response(path, scope)
         except HTTPException as exc:
@@ -39,9 +39,14 @@ class SinglePageApp(StaticFiles):
             return await super().get_response("index.html", scope)
 
 
-def _is_api_path(path: str) -> bool:
-    # Starlette gives the path with this OS's separators (a backslash on Windows).
-    return PurePath(path).parts[:1] == ("api",)
+class _FrontendMount(Mount):
+    """A mount at `/` that leaves every `/api` path to the API router."""
+
+    def matches(self, scope: Scope) -> tuple[Match, Scope]:
+        path = scope.get("path", "")
+        if path == "/api" or path.startswith("/api/"):
+            return Match.NONE, {}
+        return super().matches(scope)
 
 
 def mount_frontend(app: FastAPI, dist: Path = FRONTEND_DIST) -> bool:
@@ -52,5 +57,7 @@ def mount_frontend(app: FastAPI, dist: Path = FRONTEND_DIST) -> bool:
     if not (dist / "index.html").is_file():
         logger.info("No frontend build at %s; serving the API only", dist)
         return False
-    app.mount("/", SinglePageApp(directory=dist), name="frontend")
+    app.router.routes.append(
+        _FrontendMount("/", app=SinglePageApp(directory=dist), name="frontend")
+    )
     return True
