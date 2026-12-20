@@ -2,8 +2,9 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Form, UploadFile
+from fastapi import APIRouter, Depends, Form, UploadFile
 
+from app.api.dependencies import limit_uploads
 from app.core.config import settings
 from app.core.errors import PayloadTooLargeError
 from app.models.schemas import (
@@ -40,7 +41,7 @@ def _read_upload(file: UploadFile) -> bytes:
 
 # Plain `def`: parsing a spreadsheet is CPU-bound, so it runs in the threadpool
 # instead of blocking the event loop.
-@router.post("/upload", response_model=UploadResponse)
+@router.post("/upload", response_model=UploadResponse, dependencies=[Depends(limit_uploads)])
 def upload_contacts(
     file: UploadFile,
     default_region: Annotated[str | None, Form(min_length=2, max_length=2)] = None,

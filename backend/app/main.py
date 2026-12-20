@@ -15,6 +15,7 @@ from app.api import router
 from app.core.config import settings
 from app.core.errors import register_error_handlers
 from app.core.frontend import mount_frontend
+from app.core.headers import SecurityHeadersMiddleware
 from app.core.logging import configure_logging, log_startup_configuration
 from app.core.security import CLIENT_HEADER, LocalAccessMiddleware
 from app.db.connection import close_all_connections, get_connection
@@ -56,6 +57,8 @@ app.add_middleware(
 # Added last so it runs first: refuse remote connections, unknown hosts and
 # cross-site writes before anything else sees the request.
 app.add_middleware(LocalAccessMiddleware)
+# Outermost, so every response gets the headers, including rejections.
+app.add_middleware(SecurityHeadersMiddleware)
 
 app.include_router(router)
 # Last, so API routes always win over the frontend's catch-all.

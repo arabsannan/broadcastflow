@@ -20,13 +20,9 @@
       rel="stylesheet"
     />
 
-    <!-- Apply a saved light/dark choice before the first paint (see src/lib/theme.ts). -->
-    <script>
-      try {
-        var theme = localStorage.getItem("broadcastflow-theme");
-        if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
-      } catch (e) {}
-    </script>
+    <!-- Applies a saved light/dark choice before the first paint. Not async or
+         deferred on purpose: it must run before the page is drawn. -->
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>
