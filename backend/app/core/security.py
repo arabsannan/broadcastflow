@@ -11,7 +11,8 @@ stops other websites open in the user's browser from driving the API:
    forwarded header, so it can't be spoofed by the client.
 2. Host allow-list: the `Host` header must be in `ALLOWED_HOSTS`. This
    blocks DNS-rebinding attacks, where a malicious domain resolves to
-   127.0.0.1.
+   127.0.0.1. `GET /api/health` is exempt, so container and hosting health
+   checks work whatever Host they send; it only ever says {"status": "ok"}.
 3. CSRF mitigation (not authentication): every state-changing request must
    carry the `X-BroadcastFlow-Client` header. Browsers only let another
    site add a custom header after a CORS preflight, which CORS refuses for
@@ -30,6 +31,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from app.core.config import settings
 
 CLIENT_HEADER = "X-BroadcastFlow-Client"
+HEALTH_PATH = "/api/health"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
@@ -93,7 +95,8 @@ def _check_request(scope: Scope) -> tuple[int, str, str] | None:
         )
 
     headers = Headers(scope=scope)
-    if not is_allowed_host(headers.get("host"), settings.allowed_hosts):
+    is_health_check = scope["method"] in ("GET", "HEAD") and scope["path"] == HEALTH_PATH
+    if not is_health_check and not is_allowed_host(headers.get("host"), settings.allowed_hosts):
         return 400, "invalid_host", "Invalid Host header."
 
     if scope["method"] in SAFE_METHODS:

@@ -1,0 +1,18 @@
+# Only what the image needs; never secrets, local data or build output.
+.git
+.github
+**/.env
+**/.venv
+**/venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.coverage
+backend/.chrome-profile
+backend/data
+backend/tests
+frontend/node_modules
+frontend/dist
+screenshots
+docs
+CLAUDE.md

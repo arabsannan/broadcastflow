@@ -65,7 +65,7 @@ SUCCESS_CASES = {
 }
 
 FAILURE_CASES = {
-    "health": (lambda c: c.get("/api/health", headers={"Host": "evil.com"}), 400, "invalid_host"),
+    "health": (lambda c: c.post("/api/health"), 405, "method_not_allowed"),
     "config": (lambda c: c.get("/api/config", headers={"Host": "evil.com"}), 400, "invalid_host"),
     "upload": (
         lambda c: c.post("/api/upload", files={"file": ("c.txt", b"x", "text/plain")}),

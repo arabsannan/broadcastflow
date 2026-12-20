@@ -116,12 +116,26 @@ def test_post_with_client_header_is_allowed(client, dry_run_sender):
     assert dry_run_sender.status().connected
 
 
-@pytest.mark.parametrize("method", ["get", "post"])
-def test_unknown_host_is_refused(client, method):
-    response = getattr(client, method)("/api/health", headers={"Host": "evil.com"})
+@pytest.mark.parametrize(("method", "path"), [("get", "/api/config"), ("post", "/api/health")])
+def test_unknown_host_is_refused(client, method, path):
+    response = getattr(client, method)(path, headers={"Host": "evil.com"})
 
     assert response.status_code == 400
     assert response.json() == {"detail": "Invalid Host header.", "code": "invalid_host"}
+
+
+def test_health_check_answers_whatever_the_host():
+    # Container and hosting health checks call it by IP or an internal name.
+    response = make_client().get("/api/health", headers={"Host": "10.0.0.7:8000"})
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_health_check_still_refuses_remote_connections():
+    response = make_client(base_url="http://192.168.1.20").get("/api/health")
+
+    assert response.json()["code"] == "remote_access_disabled"
 
 
 def test_foreign_origin_is_refused_even_with_client_header(client, dry_run_sender):
