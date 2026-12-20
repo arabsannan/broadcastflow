@@ -19,6 +19,7 @@ from app.core.logging import configure_logging, log_startup_configuration
 from app.core.security import CLIENT_HEADER, LocalAccessMiddleware
 from app.db.connection import close_all_connections, get_connection
 from app.services.campaign_service import recover_interrupted_campaigns
+from app.services.demo_service import PurgeLoop
 from app.services.import_service import delete_expired_imports
 
 
@@ -30,7 +31,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     get_connection()
     recover_interrupted_campaigns()
     delete_expired_imports()
+    purge = PurgeLoop() if settings.app_mode == "demo" else None
+    if purge:
+        purge.start()
     yield
+    if purge:
+        purge.stop()
     close_all_connections()
 
 

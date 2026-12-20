@@ -59,8 +59,9 @@ def log_startup_configuration(settings: Settings) -> None:
     """One line describing how the app is set up. Holds no secrets: there are
     none in Settings, and paths are reported as default or custom only."""
     logging.getLogger(f"{APP_LOGGER}.startup").info(
-        "Starting: sender=%s delay=%.1fs headless=%s allow_remote=%s hosts=%s "
+        "Starting: mode=%s sender=%s delay=%.1fs headless=%s allow_remote=%s hosts=%s "
         "max_upload=%dB max_contacts=%d log_level=%s",
+        settings.app_mode,
         settings.sender,
         settings.message_delay_seconds,
         settings.whatsapp_headless,

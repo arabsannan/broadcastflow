@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -31,9 +31,17 @@ DEFAULT_DB_PATH = BACKEND_DIR / "data" / "broadcastflow.db"
 # Sending faster than this risks WhatsApp's spam detection.
 MIN_MESSAGE_DELAY_SECONDS = 1.0
 
+# The public demo (APP_MODE=demo) accepts at most this many contacts per file.
+DEMO_MAX_CONTACTS = 50
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ENV_FILE, env_file_encoding="utf-8")
+
+    # "local": the single-user tool on your own computer. "demo": the public
+    # demo, which can never send a real message: the dry-run sender is forced,
+    # files are capped at DEMO_MAX_CONTACTS and old data is deleted hourly.
+    app_mode: Literal["local", "demo"] = "local"
 
     # "selenium" drives real WhatsApp Web; "dry_run" simulates sending
     # without a browser and never sends a real message.
@@ -66,6 +74,17 @@ class Settings(BaseSettings):
     # Detail of the app's own logs. Numbers are masked and message text is
     # never logged, whatever the level.
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    @model_validator(mode="after")
+    def _apply_demo_mode(self) -> "Settings":
+        """Demo mode overrides anything that could send real messages."""
+        if self.app_mode != "demo":
+            return self
+        if "sender" in self.model_fields_set and self.sender != "dry_run":
+            raise ValueError("APP_MODE=demo can't use SENDER=selenium: the demo never sends")
+        self.sender = "dry_run"
+        self.max_contacts = min(self.max_contacts, DEMO_MAX_CONTACTS)
+        return self
 
     @field_validator("log_level", mode="before")
     @classmethod

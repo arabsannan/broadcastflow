@@ -118,6 +118,19 @@ def list_with_counts() -> list[CampaignWithCounts]:
     return [_with_counts(row) for row in rows]
 
 
+def delete_finished_before(cutoff: str) -> int:
+    """Delete campaigns created before `cutoff` that are not pending or running.
+
+    Returns how many were deleted; their recipients go with them (cascade).
+    """
+    placeholders = ", ".join("?" for _ in ACTIVE_STATES)
+    cursor = get_connection().execute(
+        f"DELETE FROM campaigns WHERE created_at < ? AND status NOT IN ({placeholders})",
+        (cutoff, *ACTIVE_STATES),
+    )
+    return cursor.rowcount
+
+
 def interrupt_active(message: str) -> int:
     """Mark every pending/running campaign interrupted (startup recovery)."""
     placeholders = ", ".join("?" for _ in ACTIVE_STATES)

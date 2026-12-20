@@ -25,7 +25,9 @@ def get_sender() -> MessageSender:
 
 
 def _create_sender() -> MessageSender:
-    if settings.sender == "dry_run":
+    # The demo check repeats the one in Settings on purpose: demo mode must
+    # never reach WhatsApp, even if settings were changed after startup.
+    if settings.sender == "dry_run" or settings.app_mode == "demo":
         return DryRunSender(
             delay_seconds=settings.message_delay_seconds,
             failure_rate=settings.dry_run_failure_rate,

@@ -1,4 +1,4 @@
-import type { CampaignStatus, WhatsAppStatus } from "../types";
+import type { AppConfig, CampaignStatus, WhatsAppStatus } from "../types";
 
 export function campaign(overrides: Partial<CampaignStatus> = {}): CampaignStatus {
   return {
@@ -18,4 +18,17 @@ export function campaign(overrides: Partial<CampaignStatus> = {}): CampaignStatu
 
 export function whatsapp(state: WhatsAppStatus["state"], message = "msg"): WhatsAppStatus {
   return { state, connected: state === "connected", message };
+}
+
+export function appConfig(overrides: Partial<AppConfig> = {}): AppConfig {
+  return {
+    mode: "local",
+    sender: "dry_run",
+    message_delay_seconds: 3,
+    max_template_length: 4096,
+    max_message_length: 4096,
+    max_upload_bytes: 2097152,
+    max_contacts: 5000,
+    ...overrides,
+  };
 }

@@ -3,11 +3,13 @@
 // Regenerate from backend/: python scripts/generate_ts_types.py
 
 export interface AppConfig {
+  mode: "local" | "demo";
   sender: "selenium" | "dry_run";
   message_delay_seconds: number;
   max_template_length: number;
   max_message_length: number;
   max_upload_bytes: number;
+  max_contacts: number;
 }
 
 export interface Body_upload_contacts_api_upload_post {
