@@ -98,7 +98,7 @@ def test_startup_logs_on_app_start(caplog):
     with caplog.at_level(logging.INFO, logger=APP_LOGGER), make_client():
         pass
 
-    assert "Starting: sender=" in caplog.text
+    assert "Starting: mode=local sender=" in caplog.text
 
 
 def _handler_output() -> tuple[logging.Handler, io.StringIO]:

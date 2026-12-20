@@ -124,8 +124,10 @@ class WhatsAppStatus(ApiModel):
 class AppConfig(ApiModel):
     """Settings the UI needs. Nothing sensitive: no paths, hosts or origins."""
 
+    mode: Literal["local", "demo"]
     sender: Literal["selenium", "dry_run"]
     message_delay_seconds: float
     max_template_length: int
     max_message_length: int
     max_upload_bytes: int
+    max_contacts: int

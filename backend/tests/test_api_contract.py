@@ -152,9 +152,11 @@ def test_config_exposes_only_what_the_ui_needs(client, monkeypatch):
     monkeypatch.setattr("app.core.config.settings.max_upload_bytes", 1000)
 
     assert client.get("/api/config").json() == {
+        "mode": "local",
         "sender": "selenium",
         "message_delay_seconds": 4.5,
         "max_template_length": 4096,
         "max_message_length": 4096,
         "max_upload_bytes": 1000,
+        "max_contacts": 5000,
     }
