@@ -62,6 +62,19 @@ describe("ConnectionCard", () => {
     expect(screen.queryByText("Connected (dry run: no real messages are sent)")).not.toBeInTheDocument();
   });
 
+  it("doesn't promise a browser window in dry-run mode", async () => {
+    config("dry_run");
+    vi.mocked(api.getWhatsAppStatus).mockResolvedValue(whatsapp("disconnected"));
+    renderWithClient(<ConnectionCard />);
+
+    expect(
+      await screen.findByText(
+        "Connect to start a simulated WhatsApp session. No browser opens and nothing is sent."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/its own browser window/)).not.toBeInTheDocument();
+  });
+
   it("disables the button while connecting so it can't be pressed twice", async () => {
     vi.mocked(api.getWhatsAppStatus).mockResolvedValue(whatsapp("awaiting_qr"));
     renderWithClient(<ConnectionCard />);
