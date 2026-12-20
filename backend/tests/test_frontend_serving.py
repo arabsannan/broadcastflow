@@ -65,6 +65,13 @@ def test_unknown_api_paths_keep_the_json_404(dist, method):
     assert response.json() == {"detail": "Not Found", "code": "not_found"}
 
 
+def test_a_wrong_method_on_an_api_route_is_still_a_405(dist):
+    response = _client(dist).post("/api/health")
+
+    assert response.status_code == 405
+    assert response.json()["code"] == "method_not_allowed"
+
+
 def test_api_routes_still_win(dist):
     response = _client(dist).get("/api/health")
 
