@@ -73,12 +73,32 @@ jobs:
         run: npm run build
 
   docker-build:
-    needs: backend-tests
+    needs: [backend-tests, frontend-checks]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build backend Docker image
-        working-directory: backend
-        run: docker build -t broadcastflow-backend .
+      - name: Build the demo image
+        run: docker build -t broadcastflow .
+
+      - name: Start the container
+        run: >
+          docker run -d --name demo -p 8000:8000
+          -e ALLOWED_HOSTS='["localhost"]' -e FRONTEND_ORIGIN=http://localhost:8000
+          broadcastflow
+
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 30); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' demo)" = healthy ] && break
+            sleep 2
+          done
+          docker inspect -f '{{.State.Health.Status}}' demo | grep -qx healthy
+          curl -fsS http://localhost:8000/api/config | grep -q '"mode":"demo"'
+          curl -fsS http://localhost:8000/campaigns/any-id | grep -q '<div id="root">'
+          test "$(docker exec demo id -u)" = 10001
+
+      - name: Container logs
+        if: always()
+        run: docker logs demo || true
