@@ -1,35 +1,39 @@
-import { useQuery } from "@tanstack/react-query";
-import { getCampaign } from "../services/api";
+import { useCampaign } from "../hooks/useCampaigns";
 import { Card } from "./ui/Card";
 import { Badge } from "./ui/Badge";
 import { CAMPAIGN_STATUS_TONE } from "../lib/campaignStatus";
 
 interface ProgressCardProps {
   campaignId: string;
+  eyebrow?: string;
 }
 
-export function ProgressCard({ campaignId }: ProgressCardProps) {
-  const { data } = useQuery({
-    queryKey: ["campaign", campaignId],
-    queryFn: () => getCampaign(campaignId),
-    refetchInterval: (query) =>
-      query.state.data?.status === "running" || query.state.data?.status === "pending"
-        ? 1500
-        : false,
-  });
+export function ProgressCard({ campaignId, eyebrow }: ProgressCardProps) {
+  const { data } = useCampaign(campaignId);
 
   if (!data) return null;
 
   const percent = data.total === 0 ? 0 : Math.round(((data.sent + data.failed) / data.total) * 100);
 
   return (
-    <Card eyebrow="Step 4" title="Send progress">
+    <Card eyebrow={eyebrow} title="Send progress">
       <div className="flex items-center justify-between mb-3">
-        <Badge tone={CAMPAIGN_STATUS_TONE[data.status]}>{data.status}</Badge>
+        <span aria-live="polite">
+          <Badge tone={CAMPAIGN_STATUS_TONE[data.status]}>{data.status}</Badge>
+        </span>
         <span className="font-mono text-xs text-[var(--color-muted)]">{percent}%</span>
       </div>
 
-      <div className="w-full h-2 rounded-full bg-[var(--color-surface)] overflow-hidden">
+      {/* A styled div: <progress> can't be styled consistently across browsers. */}
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role */}
+      <div role="progressbar"
+        aria-label="Messages attempted"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+        aria-valuetext={`${data.sent + data.failed} of ${data.total} attempted`}
+        className="w-full h-2 rounded-full bg-[var(--color-surface)] overflow-hidden"
+      >
         <div
           className="h-full bg-[var(--color-signal)] transition-all duration-500"
           style={{ width: `${percent}%` }}

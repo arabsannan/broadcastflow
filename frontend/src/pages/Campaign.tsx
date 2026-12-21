@@ -1,31 +1,62 @@
-import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { createCampaign } from "../services/api";
+import { useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useCreateCampaign } from "../hooks/useCampaigns";
+import { useConfig } from "../hooks/useConfig";
+import { usePreview } from "../hooks/usePreview";
+import { useWhatsAppStatus } from "../hooks/useWhatsAppStatus";
 import { getErrorMessage } from "../lib/apiErrors";
-import type { UploadResponse } from "../types";
-import { UploadCard } from "../components/UploadCard";
-import { TemplateEditor } from "../components/TemplateEditor";
+import { sendBlocker } from "../lib/sending";
 import { DEFAULT_FIELDS } from "../lib/templateFields";
+import type { UploadResponse } from "../types";
+import { ConfirmSendDialog } from "../components/ConfirmSendDialog";
+import { ConnectionCard } from "../components/ConnectionCard";
 import { PreviewCard } from "../components/PreviewCard";
-import { ProgressCard } from "../components/ProgressCard";
-import { Card } from "../components/ui/Card";
+import { TemplateEditor } from "../components/TemplateEditor";
+import { UploadCard } from "../components/UploadCard";
 import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
 
 export function Campaign() {
   const [upload, setUpload] = useState<UploadResponse | null>(null);
   const [template, setTemplate] = useState("Hi {{name}}, ");
-  const [campaignId, setCampaignId] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const sendButton = useRef<HTMLButtonElement>(null);
+  const navigate = useNavigate();
 
-  const send = useMutation({
-    mutationFn: () => createCampaign(upload!.import_id, template),
-    onSuccess: (campaign) => setCampaignId(campaign.id),
-  });
+  const send = useCreateCampaign();
+  const preview = usePreview(upload?.import_id ?? null, template);
+  const whatsapp = useWhatsAppStatus();
+  const config = useConfig();
 
-  // Once a campaign has started for this upload, keep Send disabled so a
-  // second click can't start a duplicate. Uploading a new file resets it.
-  const alreadyStarted = campaignId !== null;
-  const canSend =
-    Boolean(upload) && upload!.valid_count > 0 && template.trim().length > 0 && !alreadyStarted;
+  const previewReady = preview.data !== undefined && !preview.isStale;
+  const blocker = upload && template.trim() && !previewReady
+    ? "Checking the template…"
+    : sendBlocker({
+        hasUpload: upload !== null,
+        validCount: upload?.valid_count ?? 0,
+        template,
+        unknownPlaceholders: preview.data?.unknown_placeholders ?? [],
+        tooLong: preview.data?.too_long ?? 0,
+        connected: whatsapp.data?.state === "connected",
+      });
+
+  function closeDialog() {
+    setConfirming(false);
+    sendButton.current?.focus(); // back to where the user was (if still enabled)
+  }
+
+  function confirmSend() {
+    if (!upload) return;
+    send.mutate(
+      { importId: upload.import_id, template },
+      {
+        // Follow the campaign on its own page; leaving the form behind also
+        // means it can't be submitted twice.
+        onSuccess: (campaign) => navigate(`/campaigns/${campaign.id}`),
+        onError: closeDialog,
+      }
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6 max-w-2xl">
@@ -36,22 +67,34 @@ export function Campaign() {
         </p>
       </div>
 
-      <UploadCard onUploaded={(result) => { setUpload(result); setCampaignId(null); }} />
+      <UploadCard
+        onUploaded={setUpload}
+      />
       <TemplateEditor
         value={template}
         onChange={setTemplate}
         fields={upload?.fields ?? DEFAULT_FIELDS}
       />
-      <PreviewCard importId={upload?.import_id ?? null} template={template} />
+      {upload && <PreviewCard preview={preview} template={template} />}
+      {upload && <ConnectionCard eyebrow="Before sending" />}
 
       {upload && (
         <Card>
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-[var(--color-muted)]">
-              Ready to send to <span className="font-mono">{upload.valid_count}</span> recipients.
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-[var(--color-muted)]" aria-live="polite">
+              {blocker ?? (
+                <>
+                  Ready to send to <span className="font-mono">{upload.valid_count}</span>{" "}
+                  recipients.
+                </>
+              )}
             </p>
-            <Button onClick={() => send.mutate()} disabled={!canSend || send.isPending}>
-              {send.isPending ? "Starting…" : alreadyStarted ? "Campaign started" : "Send campaign"}
+            <Button
+              ref={sendButton}
+              onClick={() => setConfirming(true)}
+              disabled={blocker !== null || send.isPending}
+            >
+              Review and send
             </Button>
           </div>
           {send.isError && (
@@ -62,7 +105,17 @@ export function Campaign() {
         </Card>
       )}
 
-      {campaignId && <ProgressCard campaignId={campaignId} />}
+      {upload && (
+        <ConfirmSendDialog
+          open={confirming}
+          recipients={upload.valid_count}
+          sampleMessage={preview.data?.items[0]?.rendered_message ?? null}
+          delaySeconds={config.data?.message_delay_seconds ?? null}
+          sending={send.isPending}
+          onConfirm={confirmSend}
+          onCancel={closeDialog}
+        />
+      )}
     </div>
   );
 }

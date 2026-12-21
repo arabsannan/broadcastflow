@@ -1,14 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
-import { listCampaigns } from "../services/api";
+import { useCampaigns } from "../hooks/useCampaigns";
 import { Card } from "../components/ui/Card";
-import { CampaignTable } from "../components/CampaignTable";
+import { CampaignTable, NO_CAMPAIGNS } from "../components/CampaignTable";
+import { QueryView } from "../components/ui/QueryView";
 
 export function History() {
-  const campaigns = useQuery({
-    queryKey: ["campaigns"],
-    queryFn: listCampaigns,
-    refetchInterval: 5000,
-  });
+  const campaigns = useCampaigns();
 
   return (
     <div className="flex flex-col gap-6 max-w-4xl">
@@ -20,7 +16,14 @@ export function History() {
       </div>
 
       <Card>
-        <CampaignTable campaigns={campaigns.data ?? []} />
+        <QueryView
+          query={campaigns}
+          noun="campaigns"
+          isEmpty={(list) => list.length === 0}
+          empty={NO_CAMPAIGNS}
+        >
+          {(list) => <CampaignTable campaigns={list} />}
+        </QueryView>
       </Card>
     </div>
   );

@@ -1,5 +1,6 @@
 import axios from "axios";
 import type {
+  AppConfig,
   CampaignStatus,
   PreviewResponse,
   RecipientPage,
@@ -98,4 +99,19 @@ export async function retryFailedRecipients(id: string): Promise<CampaignStatus>
 /** A plain link target: the browser downloads the CSV itself (GET, no header needed). */
 export function campaignExportUrl(id: string): string {
   return `/api/campaigns/${encodeURIComponent(id)}/export.csv`;
+}
+
+export async function disconnectWhatsApp(): Promise<WhatsAppStatus> {
+  const { data } = await client.post<WhatsAppStatus>("/whatsapp/disconnect");
+  return data;
+}
+
+export async function checkHealth(): Promise<{ status: string }> {
+  const { data } = await client.get<{ status: string }>("/health");
+  return data;
+}
+
+export async function getConfig(): Promise<AppConfig> {
+  const { data } = await client.get<AppConfig>("/config");
+  return data;
 }
