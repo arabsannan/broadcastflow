@@ -37,6 +37,7 @@ beforeEach(() => {
     sender: "dry_run",
     message_delay_seconds: 3,
     max_template_length: 4096,
+    max_campaign_name_length: 100,
     max_message_length: 4096,
     max_upload_bytes: 2097152,
     max_contacts: 5000,
@@ -57,6 +58,15 @@ async function uploadFile() {
 }
 
 const sendButton = () => screen.getByRole("button", { name: "Review and send" });
+const templateBox = () => screen.getByPlaceholderText("Hi {{name}}, ...");
+const nameBox = () => screen.getByLabelText("Campaign name (optional)");
+
+async function confirmAndSend() {
+  await waitFor(() => expect(sendButton()).toBeEnabled());
+  await userEvent.click(sendButton());
+  await userEvent.click(screen.getByLabelText(/consent to message them/));
+  await userEvent.click(screen.getByRole("button", { name: "Send to 2 people" }));
+}
 
 describe("Campaign page send flow", () => {
   it("blocks sending while WhatsApp is disconnected and says why", async () => {
@@ -97,7 +107,9 @@ describe("Campaign page send flow", () => {
     await userEvent.click(screen.getByLabelText(/consent to message them/));
     await userEvent.click(screen.getByRole("button", { name: "Send to 2 people" }));
 
-    await waitFor(() => expect(api.createCampaign).toHaveBeenCalledWith("i1", "Hi {{name}}, "));
+    await waitFor(() =>
+      expect(api.createCampaign).toHaveBeenCalledWith("i1", "Hi {{name}}, ", undefined)
+    );
     expect(await screen.findByText("Campaign detail page")).toBeInTheDocument();
     expect(api.createCampaign).toHaveBeenCalledTimes(1);
   });
@@ -107,7 +119,7 @@ describe("Campaign page send flow", () => {
     await uploadFile();
     await waitFor(() => expect(sendButton()).toBeEnabled());
 
-    await userEvent.type(screen.getByRole("textbox"), "welcome");
+    await userEvent.type(templateBox(), "welcome");
 
     expect(screen.queryByText("Checking the template…")).not.toBeInTheDocument();
     expect(screen.getByText(/Ready to send to/)).toBeInTheDocument();
@@ -120,7 +132,7 @@ describe("Campaign page send flow", () => {
     await waitFor(() => expect(sendButton()).toBeEnabled());
     vi.mocked(api.previewTemplate).mockResolvedValue(preview({ unknown_placeholders: ["shoe"] }));
 
-    await userEvent.type(screen.getByRole("textbox"), "{{{{shoe}}");
+    await userEvent.type(templateBox(), "{{{{shoe}}");
     await userEvent.click(sendButton());
 
     expect(await screen.findByText(/Remove \{\{shoe\}\}/)).toBeInTheDocument();
@@ -139,5 +151,40 @@ describe("Campaign page send flow", () => {
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(sendButton()).toHaveFocus();
+  });
+});
+
+describe("Campaign page name", () => {
+  beforeEach(() => {
+    vi.mocked(api.getWhatsAppStatus).mockResolvedValue(whatsapp("connected"));
+    vi.mocked(api.createCampaign).mockResolvedValue(campaign({ id: "new", status: "pending" }));
+  });
+
+  it("sends the typed name, trimmed", async () => {
+    await uploadFile();
+    await userEvent.type(nameBox(), "  Choir practice  ");
+
+    await confirmAndSend();
+
+    await waitFor(() =>
+      expect(api.createCampaign).toHaveBeenCalledWith("i1", "Hi {{name}}, ", "Choir practice")
+    );
+  });
+
+  it("leaves a blank name to the automatic one", async () => {
+    await uploadFile();
+    await userEvent.type(nameBox(), "   ");
+
+    await confirmAndSend();
+
+    await waitFor(() =>
+      expect(api.createCampaign).toHaveBeenCalledWith("i1", "Hi {{name}}, ", undefined)
+    );
+  });
+
+  it("limits the name to the server's maximum length", async () => {
+    await uploadFile();
+
+    await waitFor(() => expect(nameBox()).toHaveAttribute("maxlength", "100"));
   });
 });
