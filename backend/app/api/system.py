@@ -3,7 +3,12 @@
 from fastapi import APIRouter
 
 from app.core.config import settings
-from app.models.schemas import MAX_MESSAGE_LENGTH, MAX_TEMPLATE_LENGTH, AppConfig
+from app.models.schemas import (
+    MAX_CAMPAIGN_NAME_LENGTH,
+    MAX_MESSAGE_LENGTH,
+    MAX_TEMPLATE_LENGTH,
+    AppConfig,
+)
 
 router = APIRouter()
 
@@ -21,6 +26,7 @@ def get_config() -> AppConfig:
         sender=settings.sender,
         message_delay_seconds=settings.message_delay_seconds,
         max_template_length=MAX_TEMPLATE_LENGTH,
+        max_campaign_name_length=MAX_CAMPAIGN_NAME_LENGTH,
         max_message_length=MAX_MESSAGE_LENGTH,
         max_upload_bytes=settings.max_upload_bytes,
         max_contacts=settings.max_contacts,

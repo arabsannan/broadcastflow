@@ -156,6 +156,7 @@ def test_config_exposes_only_what_the_ui_needs(client, monkeypatch):
         "sender": "selenium",
         "message_delay_seconds": 4.5,
         "max_template_length": 4096,
+        "max_campaign_name_length": 100,
         "max_message_length": 4096,
         "max_upload_bytes": 1000,
         "max_contacts": 5000,

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCreateCampaign } from "../hooks/useCampaigns";
 import { useConfig } from "../hooks/useConfig";
@@ -20,7 +20,9 @@ import { PageHeader } from "../components/ui/PageHeader";
 export function Campaign() {
   const [upload, setUpload] = useState<UploadResponse | null>(null);
   const [template, setTemplate] = useState("Hi {{name}}, ");
+  const [name, setName] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const nameId = useId();
   const sendButton = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
 
@@ -53,7 +55,8 @@ export function Campaign() {
   function confirmSend() {
     if (!upload) return;
     send.mutate(
-      { importId: upload.import_id, template },
+      // Blank means the backend names it by date and time.
+      { importId: upload.import_id, template, name: name.trim() || undefined },
       {
         // Follow the campaign on its own page; leaving the form behind also
         // means it can't be submitted twice.
@@ -85,6 +88,18 @@ export function Campaign() {
               <PreviewCard preview={preview} template={template} importId={upload.import_id} />
               <ConnectionCard eyebrow="Before sending" />
               <Card>
+                <div className="flex flex-col gap-1 text-sm mb-4">
+                  <label htmlFor={nameId}>Campaign name (optional)</label>
+                  <input
+                    id={nameId}
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    maxLength={config.data?.max_campaign_name_length}
+                    placeholder="Named by date and time if left blank"
+                    className="field"
+                  />
+                </div>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="text-sm text-[var(--color-muted)]" aria-live="polite">
                     {blocker ?? (

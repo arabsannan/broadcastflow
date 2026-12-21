@@ -69,8 +69,17 @@ describe("useCreateCampaign", () => {
 
     await act(() => result.current.mutateAsync({ importId: "i1", template: "Hi" }));
 
-    expect(api.createCampaign).toHaveBeenCalledWith("i1", "Hi");
+    expect(api.createCampaign).toHaveBeenCalledWith("i1", "Hi", undefined);
     expect(client.getQueryData(queryKeys.campaign("new"))).toEqual(created);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.campaigns });
+  });
+
+  it("passes the campaign name on", async () => {
+    vi.mocked(api.createCampaign).mockResolvedValue(campaign({ id: "new", status: "pending" }));
+    const { result } = renderHookWithClient(useCreateCampaign);
+
+    await act(() => result.current.mutateAsync({ importId: "i1", template: "Hi", name: "Choir" }));
+
+    expect(api.createCampaign).toHaveBeenCalledWith("i1", "Hi", "Choir");
   });
 });
