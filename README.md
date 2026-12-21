@@ -19,7 +19,7 @@ I wanted to explore whether a simple, focused tool could make personalized commu
 1. **Upload contacts.** Use a `.csv` or `.xlsx` file with `Name` and `Number` columns. Every other column (for example `Event`) becomes a placeholder you can use. Numbers are checked and converted to international format, and duplicates and invalid rows are listed with the reason, so you can see who won't get a message.
 2. **Write one message.** For example: `Hi {{name}}, a quick reminder about {{event}} this week.` Placeholders that don't match a column are flagged.
 3. **Preview it.** See the real message for each of the first five contacts, with warnings for missing values or messages that are too long.
-4. **Send it and follow along.** Confirm, then watch each message go out on the campaign's own page. Failed sends show the reason and can be retried, a stopped campaign can be resumed without resending anyone, and results export to CSV.
+4. **Send it and follow along.** Give the campaign a name if you like (otherwise it's named by date and time), confirm, then watch each message go out on the campaign's own page. Failed sends show the reason and can be retried, a stopped campaign can be resumed without resending anyone, and results export to CSV.
 
 ![Creating a campaign: upload, template, preview and send](screenshots/new-campaign.png)
 
@@ -118,8 +118,8 @@ render.yaml The demo's hosting configuration
 
 ## Testing
 
-- **Backend:** 514 pytest tests at 99% coverage (CI requires 85%). They cover validation, imports, the campaign state machine, crash recovery, resume and retry, the senders (Selenium against a fake browser), the database migrations, every API endpoint's success and failure, the local-access protections and demo mode.
-- **Frontend:** 122 Vitest and Testing Library tests for hooks, pages and components, including accessibility checks (one heading per page, labelled controls, progress roles).
+- **Backend:** 520 pytest tests at 99% coverage (CI requires 85%). They cover validation, imports, the campaign state machine, crash recovery, resume and retry, the senders (Selenium against a fake browser), the database migrations, every API endpoint's success and failure, the local-access protections and demo mode.
+- **Frontend:** 126 Vitest and Testing Library tests for hooks, pages and components, including accessibility checks (one heading per page, labelled controls, progress roles).
 - **CI (GitHub Actions)** runs ruff, mypy (strict), a check that the generated API types are current, both test suites and the frontend build. It then builds the Docker image and smoke-tests it.
 
 ```bash
