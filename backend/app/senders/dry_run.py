@@ -42,7 +42,7 @@ class DryRunSender:
     def status(self) -> SenderStatus:
         return DRY_RUN_CONNECTED if self._connected else DRY_RUN_DISCONNECTED
 
-    def send(self, phone: str, message: str) -> None:
+    def send(self, phone: str, message: str) -> bool:
         if not self._connected:
             raise FatalSendError("WhatsApp session not started")
 
@@ -51,3 +51,4 @@ class DryRunSender:
 
         if self._rng.random() < self._failure_rate:
             raise SendError(f"Simulated delivery failure for {phone}")
+        return True  # simulated sends are always "confirmed"

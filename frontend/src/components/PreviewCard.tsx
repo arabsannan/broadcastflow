@@ -5,7 +5,7 @@ import type { PreviewItem } from "../types";
 import { Card } from "./ui/Card";
 
 interface PreviewCardProps {
-  sessionId: string | null;
+  importId: string | null;
   template: string;
 }
 
@@ -44,24 +44,40 @@ function RenderedMessage({ item }: { item: PreviewItem }) {
   );
 }
 
-export function PreviewCard({ sessionId, template }: PreviewCardProps) {
-  const mutation = useMutation({ mutationFn: () => previewTemplate(sessionId!, template) });
+export function PreviewCard({ importId, template }: PreviewCardProps) {
+  const mutation = useMutation({ mutationFn: () => previewTemplate(importId!, template) });
 
   useEffect(() => {
-    if (sessionId && template.trim()) {
+    if (importId && template.trim()) {
       const timeout = setTimeout(() => mutation.mutate(), 300); // debounce typing
       return () => clearTimeout(timeout);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, template]);
+  }, [importId, template]);
 
-  if (!sessionId) return null;
+  if (!importId) return null;
 
   return (
     <Card eyebrow="Step 3" title="Preview">
       {!template.trim() && (
         <p className="text-sm text-[var(--color-muted)]">
           Start typing a template above to see it rendered here.
+        </p>
+      )}
+      {mutation.data && mutation.data.too_long > 0 && (
+        <p role="alert" className="text-sm text-[var(--color-danger)] mb-3">
+          {mutation.data.too_long} message(s) would be longer than{" "}
+          {mutation.data.max_message_length.toLocaleString()} characters. Shorten the template
+          or the values it uses before sending.
+        </p>
+      )}
+      {mutation.data && Object.keys(mutation.data.missing_values).length > 0 && (
+        <p role="status" className="text-sm text-amber-700 mb-3">
+          Some contacts have no value for{" "}
+          {Object.entries(mutation.data.missing_values)
+            .map(([field, count]) => `{{${field}}} (${count})`)
+            .join(", ")}
+          . Their message will have a gap there.
         </p>
       )}
       {mutation.data && (

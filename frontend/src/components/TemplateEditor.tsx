@@ -2,16 +2,18 @@ import { useMemo } from "react";
 import { Card } from "./ui/Card";
 
 const PLACEHOLDER_PATTERN = /\{\{\s*(\w+)\s*\}\}/g;
-const KNOWN_FIELDS = new Set(["name", "phone"]);
 // Mirrors MAX_TEMPLATE_LENGTH in backend/app/models/schemas.py.
 const MAX_TEMPLATE_LENGTH = 4096;
 
 interface TemplateEditorProps {
   value: string;
   onChange: (value: string) => void;
+  /** Merge fields available from the uploaded file. */
+  fields: string[];
 }
 
-export function TemplateEditor({ value, onChange }: TemplateEditorProps) {
+export function TemplateEditor({ value, onChange, fields }: TemplateEditorProps) {
+  const knownFields = useMemo(() => new Set(fields), [fields]);
   const placeholders = useMemo(() => {
     const found = new Set<string>();
     let match: RegExpExecArray | null;
@@ -39,21 +41,25 @@ export function TemplateEditor({ value, onChange }: TemplateEditorProps) {
             <span
               key={field}
               className={
-                KNOWN_FIELDS.has(field)
+                knownFields.has(field)
                   ? "merge-token"
                   : "font-mono text-xs px-1.5 py-0.5 rounded bg-amber-50 text-amber-700"
               }
             >
               {"{{" + field + "}}"}
-              {!KNOWN_FIELDS.has(field) && " — not in your contacts"}
+              {!knownFields.has(field) && " — not in your contacts"}
             </span>
           ))}
         </div>
       )}
 
-      <p className="text-xs text-[var(--color-muted)] mt-3">
-        Available fields: <span className="merge-token">{"{{name}}"}</span>{" "}
-        <span className="merge-token">{"{{phone}}"}</span>
+      <p className="text-xs text-[var(--color-muted)] mt-3 flex flex-wrap gap-1 items-center">
+        Available fields:
+        {fields.map((field) => (
+          <span key={field} className="merge-token">
+            {"{{" + field + "}}"}
+          </span>
+        ))}
       </p>
     </Card>
   );

@@ -43,7 +43,19 @@ logger = logging.getLogger(__name__)
 
 WHATSAPP_BASE_URL = "https://web.whatsapp.com"
 MESSAGE_BOX_TIMEOUT_SECONDS = 20
+SEND_CONFIRM_TIMEOUT_SECONDS = 10
+
+# Every WhatsApp Web selector lives here. Prefer aria-label / data-* over
+# CSS classes; outgoing messages have no stable attribute, hence the class.
 CHAT_LIST_XPATH = "//div[@aria-label='Chat list']"
+MESSAGE_BOX_XPATH = "//div[@data-testid='conversation-compose-box-input']"
+CONTINUE_TO_CHAT_XPATH = "//a[contains(text(), 'Continue to Chat')]"
+OUTGOING_MESSAGE_XPATH = "//div[contains(@class, 'message-out')]"
+# Inside an outgoing message: a tick means it left the phone ("msg-time",
+# the clock, means it is still pending).
+SENT_TICK_XPATH = (
+    ".//span[@data-icon='msg-check' or @data-icon='msg-dblcheck' or @data-icon='msg-dblcheck-ack']"
+)
 
 # Where Chrome keeps a person's everyday profiles (Windows, macOS, Linux).
 MAIN_CHROME_PROFILE_MARKERS = (
@@ -212,7 +224,7 @@ class SeleniumWhatsAppSender:
 
     # --- Sending --------------------------------------------------------------
 
-    def send(self, phone: str, message: str) -> None:
+    def send(self, phone: str, message: str) -> bool:
         """Open a chat via the click-to-chat deep link and send `message`.
 
         Any unexpected browser error is classified by whether the browser
@@ -224,7 +236,7 @@ class SeleniumWhatsAppSender:
                 raise FatalSendError("WhatsApp session not started")
 
             try:
-                self._send_via_deep_link(phone, message)
+                confirmed = self._send_via_deep_link(phone, message)
             except SendError:
                 raise
             except Exception as exc:  # noqa: BLE001 - classified below, never escapes raw
@@ -236,22 +248,19 @@ class SeleniumWhatsAppSender:
                     "WhatsApp browser session was lost (was the browser closed?)"
                 ) from exc
             self._status = CONNECTED
+            return confirmed
 
-    def _send_via_deep_link(self, phone: str, message: str) -> None:
+    def _send_via_deep_link(self, phone: str, message: str) -> bool:
         if self._driver is None:
             raise FatalSendError("WhatsApp session not started")
 
-        encoded_message = urllib.parse.quote(message)
-        url = f"{WHATSAPP_BASE_URL}/send?phone={phone}&text={encoded_message}"
-        self._driver.get(url)
+        self._driver.get(deep_link(phone, message))
 
         self._dismiss_continue_to_chat_popup()
 
         try:
             message_box = WebDriverWait(self._driver, MESSAGE_BOX_TIMEOUT_SECONDS).until(
-                EC.presence_of_element_located(
-                    (By.XPATH, "//div[@data-testid='conversation-compose-box-input']")
-                )
+                EC.presence_of_element_located((By.XPATH, MESSAGE_BOX_XPATH))
             )
         except TimeoutException as exc:
             raise SendError(
@@ -259,8 +268,35 @@ class SeleniumWhatsAppSender:
             ) from exc
 
         time.sleep(1)  # let the pre-filled text box settle before sending
+        outgoing_before = len(self._driver.find_elements(By.XPATH, OUTGOING_MESSAGE_XPATH))
         message_box.send_keys(Keys.ENTER)
+        confirmed = self._wait_for_sent_tick(outgoing_before)
         time.sleep(settings.message_delay_seconds)
+        return confirmed
+
+    def _wait_for_sent_tick(self, outgoing_before: int) -> bool:
+        """Best effort: True once a *new* outgoing message shows a tick.
+
+        Counting messages first avoids mistaking an older message in the
+        chat for this one. Any problem (timeout, changed page, selector no
+        longer matching) means "unconfirmed", never a failed send.
+        """
+        driver = self._driver
+        if driver is None:
+            return False
+
+        def newest_is_ticked(_: object) -> bool:
+            messages = driver.find_elements(By.XPATH, OUTGOING_MESSAGE_XPATH)
+            if len(messages) <= outgoing_before:
+                return False
+            return bool(messages[-1].find_elements(By.XPATH, SENT_TICK_XPATH))
+
+        try:
+            WebDriverWait(driver, SEND_CONFIRM_TIMEOUT_SECONDS).until(newest_is_ticked)
+        except Exception:  # noqa: BLE001 - best effort: unconfirmed, never a failure
+            logger.debug("Send could not be confirmed", exc_info=True)
+            return False
+        return True
 
     def _dismiss_continue_to_chat_popup(self) -> None:
         """
@@ -273,7 +309,7 @@ class SeleniumWhatsAppSender:
             return
         try:
             continue_button = WebDriverWait(self._driver, 5).until(
-                EC.element_to_be_clickable((By.XPATH, "//a[contains(text(), 'Continue to Chat')]"))
+                EC.element_to_be_clickable((By.XPATH, CONTINUE_TO_CHAT_XPATH))
             )
             continue_button.click()
         except Exception:  # noqa: BLE001 - popup didn't appear, that's fine
@@ -288,3 +324,11 @@ def looks_like_main_chrome_profile(path: str | Path) -> bool:
         if any(tuple(parts[i : i + size]) == marker for i in range(len(parts) - size + 1)):
             return True
     return False
+
+
+def deep_link(phone: str, message: str) -> str:
+    """The click-to-chat URL. The phone goes in as digits only: a "+" in a
+    query string is decoded as a space."""
+    digits = "".join(ch for ch in phone if ch.isdigit())
+    query = urllib.parse.urlencode({"phone": digits, "text": message}, quote_via=urllib.parse.quote)
+    return f"{WHATSAPP_BASE_URL}/send?{query}"

@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 
+export type BadgeTone = "signal" | "danger" | "muted";
+
 interface BadgeProps {
-  tone?: "signal" | "danger" | "muted";
+  tone?: BadgeTone;
   children: ReactNode;
 }
 

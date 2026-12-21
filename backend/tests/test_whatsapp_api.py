@@ -75,11 +75,11 @@ def test_disconnect_returns_disconnected_state(client):
 
 def test_disconnect_is_refused_while_a_campaign_is_active(client):
     client.post("/api/whatsapp/connect")
-    session_id = client.post(
+    import_id = client.post(
         "/api/upload", files={"file": ("contacts.csv", CSV, "text/csv")}
-    ).json()["session_id"]
+    ).json()["import_id"]
     campaign_service.create_campaign(
-        session_id, "Hi {{name}}", connected_sender(), name="Sending"
+        import_id, "Hi {{name}}", connected_sender(), name="Sending"
     )  # pending = active
 
     response = client.post("/api/whatsapp/disconnect")

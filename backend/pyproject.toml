@@ -16,7 +16,7 @@ select = ["E", "W", "F", "I", "B", "UP", "BLE"]
 
 [tool.mypy]
 python_version = "3.13"
-files = ["app"]
+files = ["app", "scripts"]
 plugins = ["pydantic.mypy"]
 strict = true
 
@@ -26,3 +26,14 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["app"]
+# Real browser automation is covered by fake-driver tests and the manual
+# live smoke test; it is excluded from the coverage target (roadmap E2).
+omit = ["app/senders/selenium_whatsapp.py"]
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+skip_covered = true

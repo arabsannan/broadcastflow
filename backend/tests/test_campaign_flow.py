@@ -7,10 +7,11 @@ import threading
 
 import pytest
 
+from app.db.connection import get_connection
 from app.models.schemas import Contact
 from app.senders import FatalSendError, SendError, SenderStatus
 from app.senders.dry_run import DryRunSender
-from app.services import campaign_service
+from app.services import campaign_runner, campaign_service, import_service
 from tests.helpers import connected_sender
 
 ALICE = "+14155552671"
@@ -36,35 +37,37 @@ class RecordingSender:
     def status(self) -> SenderStatus:
         return SenderStatus("connected", "Connected")
 
-    def send(self, phone: str, message: str) -> None:
+    def send(self, phone: str, message: str) -> bool:
         self.attempted.append(phone)
         if phone in self.errors:
             raise self.errors[phone]
         self.sent.append((phone, message))
+        return True
 
 
 def _start_campaign() -> tuple[str, str]:
-    session_id = campaign_service.store_session(
+    import_id = import_service.save_import(
+        "contacts.csv",
         [
             Contact(name="Alice", phone="+14155552671", valid=True),
             Contact(name="Bob", phone="bad", valid=False, error="Country code required"),
             Contact(name="Carol", phone="+442083661177", valid=True),
-        ]
+        ],
     )
     campaign = campaign_service.create_campaign(
-        session_id, "Hi {{name}}", connected_sender(), name="Test"
+        import_id, "Hi {{name}}", connected_sender(), name="Test"
     )
-    return campaign.id, session_id
+    return campaign.id, import_id
 
 
 # --- Service level -------------------------------------------------------
 
 
 def test_run_campaign_sends_rendered_messages_to_valid_contacts_only():
-    campaign_id, session_id = _start_campaign()
+    campaign_id, import_id = _start_campaign()
     sender = RecordingSender()
 
-    campaign_service.run_campaign(campaign_id, session_id, "Hi {{name}}", sender)
+    campaign_runner.run_campaign(campaign_id, sender)
 
     assert sender.sent == [(ALICE, "Hi Alice"), (CAROL, "Hi Carol")]
     campaign = campaign_service.get_campaign(campaign_id)
@@ -79,10 +82,10 @@ def test_run_campaign_sends_rendered_messages_to_valid_contacts_only():
 
 
 def test_run_campaign_counts_contact_failures_and_continues():
-    campaign_id, session_id = _start_campaign()
+    campaign_id, import_id = _start_campaign()
     sender = RecordingSender(errors={ALICE: SendError("chat not found")})
 
-    campaign_service.run_campaign(campaign_id, session_id, "Hi {{name}}", sender)
+    campaign_runner.run_campaign(campaign_id, sender)
 
     assert sender.sent == [(CAROL, "Hi Carol")]
     campaign = campaign_service.get_campaign(campaign_id)
@@ -91,10 +94,10 @@ def test_run_campaign_counts_contact_failures_and_continues():
 
 
 def test_fatal_sender_error_stops_campaign_and_marks_it_failed():
-    campaign_id, session_id = _start_campaign()
+    campaign_id, import_id = _start_campaign()
     sender = RecordingSender(errors={ALICE: FatalSendError("browser closed")})
 
-    campaign_service.run_campaign(campaign_id, session_id, "Hi {{name}}", sender)
+    campaign_runner.run_campaign(campaign_id, sender)
 
     assert sender.attempted == [ALICE]  # Carol is never attempted
     campaign = campaign_service.get_campaign(campaign_id)
@@ -105,21 +108,21 @@ def test_fatal_sender_error_stops_campaign_and_marks_it_failed():
 
 
 def test_fatal_error_after_some_sends_keeps_accurate_counts():
-    campaign_id, session_id = _start_campaign()
+    campaign_id, import_id = _start_campaign()
     sender = RecordingSender(errors={CAROL: FatalSendError("session lost")})
 
-    campaign_service.run_campaign(campaign_id, session_id, "Hi {{name}}", sender)
+    campaign_runner.run_campaign(campaign_id, sender)
 
     campaign = campaign_service.get_campaign(campaign_id)
     assert (campaign.status, campaign.sent, campaign.failed) == ("failed", 1, 0)
 
 
 def test_unexpected_exception_marks_campaign_failed_without_leaking_details(caplog):
-    campaign_id, session_id = _start_campaign()
+    campaign_id, import_id = _start_campaign()
     sender = RecordingSender(errors={ALICE: RuntimeError("internal secret detail")})
 
     with caplog.at_level(logging.ERROR, logger="app.services.campaign_service"):
-        campaign_service.run_campaign(campaign_id, session_id, "Hi {{name}}", sender)
+        campaign_runner.run_campaign(campaign_id, sender)
 
     campaign = campaign_service.get_campaign(campaign_id)
     assert campaign.status == "failed"
@@ -130,21 +133,24 @@ def test_unexpected_exception_marks_campaign_failed_without_leaking_details(capl
     assert "internal secret detail" in caplog.text
 
 
-def test_missing_upload_session_marks_campaign_failed():
-    campaign_id, session_id = _start_campaign()
-    del campaign_service._sessions[session_id]
+def test_campaign_sends_its_snapshot_even_if_the_upload_is_deleted():
+    """C3: recipients and messages are fixed at creation, as previewed."""
+    campaign_id, import_id = _start_campaign()
+    get_connection().execute("DELETE FROM imports WHERE id = ?", (import_id,))
+    sender = RecordingSender()
 
-    campaign_service.run_campaign(campaign_id, session_id, "Hi {{name}}", RecordingSender())
+    campaign_runner.run_campaign(campaign_id, sender)
 
-    assert campaign_service.get_campaign(campaign_id).status == "failed"
+    assert sender.sent == [(ALICE, "Hi Alice"), (CAROL, "Hi Carol")]
+    assert campaign_service.get_campaign(campaign_id).status == "completed"
 
 
 def test_interrupt_still_leaves_campaign_in_a_terminal_state():
-    campaign_id, session_id = _start_campaign()
+    campaign_id, import_id = _start_campaign()
     sender = RecordingSender(errors={ALICE: KeyboardInterrupt()})
 
     with pytest.raises(KeyboardInterrupt):
-        campaign_service.run_campaign(campaign_id, session_id, "Hi {{name}}", sender)
+        campaign_runner.run_campaign(campaign_id, sender)
 
     campaign = campaign_service.get_campaign(campaign_id)
     assert campaign.status == "failed"
@@ -152,11 +158,11 @@ def test_interrupt_still_leaves_campaign_in_a_terminal_state():
 
 
 def test_run_campaign_with_dry_run_sender_completes_without_a_browser():
-    campaign_id, session_id = _start_campaign()
+    campaign_id, import_id = _start_campaign()
     sender = DryRunSender()
     sender.connect()
 
-    campaign_service.run_campaign(campaign_id, session_id, "Hi {{name}}", sender)
+    campaign_runner.run_campaign(campaign_id, sender)
 
     campaign = campaign_service.get_campaign(campaign_id)
     assert (campaign.status, campaign.sent, campaign.failed) == ("completed", 2, 0)
@@ -170,11 +176,9 @@ def test_full_campaign_workflow_through_the_api(client):
     assert upload.status_code == 200
     body = upload.json()
     assert (body["total"], body["valid_count"], body["invalid_count"]) == (3, 2, 1)
-    session_id = body["session_id"]
+    import_id = body["import_id"]
 
-    preview = client.post(
-        "/api/preview", json={"session_id": session_id, "template": "Hi {{name}}"}
-    )
+    preview = client.post("/api/preview", json={"import_id": import_id, "template": "Hi {{name}}"})
     assert preview.status_code == 200
     assert [i["rendered_message"] for i in preview.json()["items"]] == ["Hi Alice", "Hi Carol"]
 
@@ -186,7 +190,7 @@ def test_full_campaign_workflow_through_the_api(client):
     assert (status["state"], status["connected"]) == ("connected", True)
 
     created = client.post(
-        "/api/campaigns", json={"session_id": session_id, "template": "Hi {{name}}", "name": "Demo"}
+        "/api/campaigns", json={"import_id": import_id, "template": "Hi {{name}}", "name": "Demo"}
     )
     assert created.status_code == 200
     campaign_id = created.json()["id"]
@@ -223,11 +227,11 @@ def test_campaign_is_refused_before_creation_when_it_cannot_be_sent(
 ):
     if connect:
         client.post("/api/whatsapp/connect")
-    session_id = client.post(
+    import_id = client.post(
         "/api/upload", files={"file": ("contacts.csv", csv, "text/csv")}
-    ).json()["session_id"]
+    ).json()["import_id"]
 
-    response = client.post("/api/campaigns", json={"session_id": session_id, "template": template})
+    response = client.post("/api/campaigns", json={"import_id": import_id, "template": template})
 
     assert response.status_code == status
     assert response.json()["code"] == code
@@ -236,12 +240,12 @@ def test_campaign_is_refused_before_creation_when_it_cannot_be_sent(
 
 def test_unknown_placeholder_error_names_the_fields(client):
     client.post("/api/whatsapp/connect")
-    session_id = client.post(
+    import_id = client.post(
         "/api/upload", files={"file": ("contacts.csv", CSV, "text/csv")}
-    ).json()["session_id"]
+    ).json()["import_id"]
 
     response = client.post(
-        "/api/campaigns", json={"session_id": session_id, "template": "Hi {{ Order_ID }}"}
+        "/api/campaigns", json={"import_id": import_id, "template": "Hi {{ Order_ID }}"}
     )
 
     assert response.json()["detail"] == (
@@ -252,12 +256,12 @@ def test_unknown_placeholder_error_names_the_fields(client):
 
 def test_placeholders_are_case_insensitive_and_allowed(client):
     client.post("/api/whatsapp/connect")
-    session_id = client.post(
+    import_id = client.post(
         "/api/upload", files={"file": ("contacts.csv", CSV, "text/csv")}
-    ).json()["session_id"]
+    ).json()["import_id"]
 
     response = client.post(
-        "/api/campaigns", json={"session_id": session_id, "template": "Hi {{ NAME }} ({{phone}})"}
+        "/api/campaigns", json={"import_id": import_id, "template": "Hi {{ NAME }} ({{phone}})"}
     )
 
     assert response.status_code == 200
@@ -265,11 +269,11 @@ def test_placeholders_are_case_insensitive_and_allowed(client):
 
 def test_disconnecting_after_creation_still_stops_the_campaign_cleanly():
     """A2 safety net: WhatsApp can drop between the A8 checks and sending."""
-    campaign_id, session_id = _start_campaign()
+    campaign_id, import_id = _start_campaign()
     sender = connected_sender()
     sender.disconnect()
 
-    campaign_service.run_campaign(campaign_id, session_id, "Hi {{name}}", sender)
+    campaign_runner.run_campaign(campaign_id, sender)
 
     campaign = campaign_service.get_campaign(campaign_id)
     assert (campaign.status, campaign.sent, campaign.failed) == ("failed", 0, 0)
@@ -280,37 +284,39 @@ def test_disconnecting_after_creation_still_stops_the_campaign_cleanly():
 
 
 def test_new_campaign_is_rejected_while_another_is_active():
-    campaign_id, session_id = _start_campaign()  # pending, not yet run
+    campaign_id, import_id = _start_campaign()  # pending, not yet run
 
     with pytest.raises(campaign_service.CampaignAlreadyRunningError):
         campaign_service.create_campaign(
-            session_id, "Hi {{name}}", connected_sender(), name="Second"
+            import_id, "Hi {{name}}", connected_sender(), name="Second"
         )
 
-    campaign_service.run_campaign(campaign_id, session_id, "Hi", RecordingSender())
+    campaign_runner.run_campaign(campaign_id, RecordingSender())
     assert (
         campaign_service.create_campaign(
-            session_id, "Hi {{name}}", connected_sender(), name="After"
+            import_id, "Hi {{name}}", connected_sender(), name="After"
         ).status
         == "pending"
     )
 
 
 def test_failed_campaign_does_not_block_the_next_one():
-    campaign_id, session_id = _start_campaign()
+    campaign_id, import_id = _start_campaign()
     sender = RecordingSender(errors={ALICE: FatalSendError("browser closed")})
-    campaign_service.run_campaign(campaign_id, session_id, "Hi", sender)
+    campaign_runner.run_campaign(campaign_id, sender)
 
     assert (
         campaign_service.create_campaign(
-            session_id, "Hi {{name}}", connected_sender(), name="Retry"
+            import_id, "Hi {{name}}", connected_sender(), name="Retry"
         ).status
         == "pending"
     )
 
 
 def test_concurrent_create_requests_start_exactly_one_campaign():
-    session_id = campaign_service.store_session([Contact(name="Alice", phone=ALICE, valid=True)])
+    import_id = import_service.save_import(
+        "contacts.csv", [Contact(name="Alice", phone=ALICE, valid=True)]
+    )
     attempts = 10
     barrier = threading.Barrier(attempts)
     outcomes: list[str] = []
@@ -318,7 +324,7 @@ def test_concurrent_create_requests_start_exactly_one_campaign():
     def create() -> None:
         barrier.wait()
         try:
-            campaign_service.create_campaign(session_id, "Hi {{name}}", connected_sender())
+            campaign_service.create_campaign(import_id, "Hi {{name}}", connected_sender())
             outcomes.append("created")
         except campaign_service.CampaignAlreadyRunningError:
             outcomes.append("rejected")
@@ -336,14 +342,14 @@ def test_concurrent_create_requests_start_exactly_one_campaign():
 
 def test_api_returns_409_while_a_campaign_is_active(client):
     client.post("/api/whatsapp/connect")
-    session_id = client.post(
+    import_id = client.post(
         "/api/upload", files={"file": ("contacts.csv", CSV, "text/csv")}
-    ).json()["session_id"]
+    ).json()["import_id"]
     campaign_service.create_campaign(
-        session_id, "Hi {{name}}", connected_sender(), name="Already running"
+        import_id, "Hi {{name}}", connected_sender(), name="Already running"
     )
 
-    response = client.post("/api/campaigns", json={"session_id": session_id, "template": "Hi"})
+    response = client.post("/api/campaigns", json={"import_id": import_id, "template": "Hi"})
 
     assert response.status_code == 409
     assert response.json()["code"] == "campaign_in_progress"

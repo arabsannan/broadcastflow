@@ -29,21 +29,34 @@ from app.senders.selenium_whatsapp import (
     STARTING,
     SeleniumWhatsAppSender,
 )
-from app.services import campaign_service
+from app.services import campaign_runner, campaign_service, import_service
 from tests.helpers import connected_sender
 
 PHONE = "+14155552671"
 
 
+class FakeMessage:
+    """An outgoing chat bubble; `ticked` means WhatsApp shows a sent tick."""
+
+    def __init__(self, ticked: bool) -> None:
+        self.ticked = ticked
+
+    def find_elements(self, by: str, value: str) -> list[object]:
+        return [object()] if self.ticked and "msg-check" in value else []
+
+
 class FakeElement:
-    def __init__(self, send_keys_error: Exception | None = None) -> None:
+    def __init__(self, send_keys_error: Exception | None = None, on_enter=None) -> None:
         self.keys: list[str] = []
         self._send_keys_error = send_keys_error
+        self._on_enter = on_enter
 
     def send_keys(self, keys: str) -> None:
         if self._send_keys_error:
             raise self._send_keys_error
         self.keys.append(keys)
+        if self._on_enter is not None:
+            self._on_enter()
 
 
 class FakeDriver:
@@ -54,13 +67,29 @@ class FakeDriver:
         get_error: Exception | None = None,
         has_message_box: bool = True,
         send_keys_error: Exception | None = None,
+        after_enter: str = "ticked",
+        earlier_ticked_messages: int = 0,
+        find_elements_error: Exception | None = None,
     ) -> None:
+        """`after_enter`: "ticked", "pending" (clock only) or "nothing" (no new bubble)."""
         self.alive = alive
         self.get_error = get_error
         self.has_message_box = has_message_box
-        self.message_box = FakeElement(send_keys_error)
+        self.message_box = FakeElement(send_keys_error, on_enter=self._message_sent)
         self.urls: list[str] = []
         self.quit_called = False
+        self.after_enter = after_enter
+        self.outgoing = [FakeMessage(ticked=True) for _ in range(earlier_ticked_messages)]
+        self.find_elements_error = find_elements_error
+
+    def _message_sent(self) -> None:
+        if self.after_enter != "nothing":
+            self.outgoing.append(FakeMessage(ticked=self.after_enter == "ticked"))
+
+    def find_elements(self, by: str, value: str) -> list[FakeMessage]:
+        if self.find_elements_error is not None:
+            raise self.find_elements_error
+        return list(self.outgoing) if "message-out" in value else []
 
     def quit(self) -> None:
         self.quit_called = True
@@ -91,6 +120,7 @@ def fast_selenium(monkeypatch):
         SeleniumWhatsAppSender, "_dismiss_continue_to_chat_popup", lambda self: None
     )
     monkeypatch.setattr(selenium_whatsapp, "MESSAGE_BOX_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(selenium_whatsapp, "SEND_CONFIRM_TIMEOUT_SECONDS", 0.05)
     monkeypatch.setattr(settings, "message_delay_seconds", 0)
     monkeypatch.setattr(selenium_whatsapp.time, "sleep", lambda _seconds: None)
 
@@ -107,7 +137,7 @@ def test_send_opens_deep_link_and_presses_enter():
     sender_with(driver).send(PHONE, "Hi Alice & co")
 
     assert driver.urls == [
-        "https://web.whatsapp.com/send?phone=+14155552671&text=Hi%20Alice%20%26%20co"
+        "https://web.whatsapp.com/send?phone=14155552671&text=Hi%20Alice%20%26%20co"
     ]
     assert driver.message_box.keys == [Keys.ENTER]
 
@@ -154,15 +184,17 @@ def test_browser_dying_mid_send_is_fatal():
 
 def test_campaign_fails_instead_of_hanging_when_browser_is_closed():
     """Regression for the audit finding: a dead browser left campaigns 'running' forever."""
-    session_id = campaign_service.store_session([Contact(name="Alice", phone=PHONE, valid=True)])
+    import_id = import_service.save_import(
+        "contacts.csv", [Contact(name="Alice", phone=PHONE, valid=True)]
+    )
     campaign = campaign_service.create_campaign(
-        session_id, "Hi {{name}}", connected_sender(), name="Test"
+        import_id, "Hi {{name}}", connected_sender(), name="Test"
     )
     sender = sender_with(
         FakeDriver(alive=False, get_error=WebDriverException("invalid session id"))
     )
 
-    campaign_service.run_campaign(campaign.id, session_id, "Hi {{name}}", sender)
+    campaign_runner.run_campaign(campaign.id, sender)
 
     result = campaign_service.get_campaign(campaign.id)
     assert (result.status, result.sent, result.failed) == ("failed", 0, 0)
@@ -419,3 +451,58 @@ def test_disconnect_closes_browser_and_blocks_sending():
     assert sender.status() is DISCONNECTED
     with pytest.raises(FatalSendError, match="not started"):
         sender.send(PHONE, "hi")
+
+
+# --- C9: best-effort confirmation that the message left --------------------------
+
+
+@pytest.mark.parametrize(
+    ("driver_options", "confirmed"),
+    [
+        ({"after_enter": "ticked"}, True),
+        ({"after_enter": "pending"}, False),  # still the clock icon
+        ({"after_enter": "nothing"}, False),  # no new bubble appeared
+        # An older ticked message in the chat must not count as this one.
+        ({"after_enter": "nothing", "earlier_ticked_messages": 3}, False),
+        ({"after_enter": "ticked", "earlier_ticked_messages": 3}, True),
+    ],
+)
+def test_send_reports_whether_whatsapp_confirmed_it(driver_options, confirmed):
+    assert sender_with(FakeDriver(**driver_options)).send(PHONE, "hi") is confirmed
+
+
+def test_broken_confirmation_selector_degrades_to_unconfirmed_not_failure():
+    driver = FakeDriver()
+    sender = sender_with(driver)
+    original = driver.find_elements
+    calls = {"n": 0}
+
+    def flaky(by, value):
+        calls["n"] += 1
+        if calls["n"] > 1:  # the count before Enter works; the wait afterwards breaks
+            raise WebDriverException("selector exploded")
+        return original(by, value)
+
+    driver.find_elements = flaky
+
+    assert sender.send(PHONE, "hi") is False
+    assert driver.message_box.keys == [Keys.ENTER]
+
+
+# --- C11: safe deep link ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("message", "encoded"),
+    [
+        ("Hi", "Hi"),
+        ("50% off + free & fast?", "50%25%20off%20%2B%20free%20%26%20fast%3F"),
+        ("Line 1\nLine 2", "Line%201%0ALine%202"),
+        ("✓ #1", "%E2%9C%93%20%231"),
+    ],
+)
+def test_deep_link_uses_digits_only_and_encodes_the_text(message, encoded):
+    url = selenium_whatsapp.deep_link("+233241234567", message)
+
+    assert url == f"https://web.whatsapp.com/send?phone=233241234567&text={encoded}"
+    assert "+" not in url.split("&text=")[0]

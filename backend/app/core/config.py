@@ -25,6 +25,9 @@ ENV_FILE = BACKEND_DIR / ".env"
 # persists without touching the user's own browser profile. Gitignored.
 DEFAULT_CHROME_PROFILE_DIR = BACKEND_DIR / ".chrome-profile"
 
+# SQLite database for imports, campaigns and recipients. Gitignored.
+DEFAULT_DB_PATH = BACKEND_DIR / "data" / "broadcastflow.db"
+
 # Sending faster than this risks WhatsApp's spam detection.
 MIN_MESSAGE_DELAY_SECONDS = 1.0
 
@@ -48,6 +51,9 @@ class Settings(BaseSettings):
     whatsapp_headless: bool = False
     message_delay_seconds: float = Field(default=3.0, ge=MIN_MESSAGE_DELAY_SECONDS)
     frontend_origin: str = "http://localhost:5173"
+    # Empty means the default; relative paths are resolved against the
+    # backend folder.
+    db_path: Path = DEFAULT_DB_PATH
 
     # Local network protection (see core/security.py). Host names the API
     # answers to; anything else is refused (DNS-rebinding protection).
@@ -57,14 +63,24 @@ class Settings(BaseSettings):
     # send messages from your WhatsApp account.
     allow_remote: bool = False
 
+    # Detail of the app's own logs. Numbers are masked and message text is
+    # never logged, whatever the level.
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _upper_log_level(cls, value: object) -> object:
+        return value.strip().upper() if isinstance(value, str) else value
+
     @field_validator("chrome_profile_path", mode="before")
     @classmethod
     def _resolve_profile_path(cls, value: object) -> Path:
-        text = str(value).strip() if value is not None else ""
-        if not text:
-            return DEFAULT_CHROME_PROFILE_DIR
-        path = Path(text).expanduser()
-        return path if path.is_absolute() else BACKEND_DIR / path
+        return _backend_path(value, DEFAULT_CHROME_PROFILE_DIR)
+
+    @field_validator("db_path", mode="before")
+    @classmethod
+    def _resolve_db_path(cls, value: object) -> Path:
+        return _backend_path(value, DEFAULT_DB_PATH)
 
     @field_validator("frontend_origin")
     @classmethod
@@ -83,6 +99,15 @@ class Settings(BaseSettings):
         if any(not host.strip() or "*" in host for host in value):
             raise ValueError("host names must be non-empty and contain no wildcard")
         return [host.strip() for host in value]
+
+
+def _backend_path(value: object, default: Path) -> Path:
+    """Empty → `default`; relative → under the backend folder; `~` expanded."""
+    text = str(value).strip() if value is not None else ""
+    if not text:
+        return default
+    path = Path(text).expanduser()
+    return path if path.is_absolute() else BACKEND_DIR / path
 
 
 settings = Settings()

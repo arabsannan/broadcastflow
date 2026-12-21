@@ -34,9 +34,13 @@ jobs:
         working-directory: backend
         run: mypy
 
+      - name: Frontend API types match the backend schemas
+        working-directory: backend
+        run: python scripts/generate_ts_types.py --check
+
       - name: Run backend tests
         working-directory: backend
-        run: pytest tests/ -v
+        run: pytest tests/ -v --cov
   
   frontend-checks:
     runs-on: ubuntu-latest

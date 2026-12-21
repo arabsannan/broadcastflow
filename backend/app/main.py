@@ -5,15 +5,37 @@ lives in api/, services/, models/, core/.
 Run with:  uvicorn app.main:app --reload
 """
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import router
+from app.api import router
 from app.core.config import settings
 from app.core.errors import register_error_handlers
+from app.core.logging import configure_logging, log_startup_configuration
 from app.core.security import CLIENT_HEADER, LocalAccessMiddleware
+from app.db.connection import close_all_connections, get_connection
+from app.services.campaign_service import recover_interrupted_campaigns
+from app.services.import_service import delete_expired_imports
 
-app = FastAPI(title="BroadcastFlow API", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    # Open and migrate the database now, so a bad DB_PATH or a failed
+    # migration stops startup instead of the first request.
+    log_startup_configuration(settings)
+    get_connection()
+    recover_interrupted_campaigns()
+    delete_expired_imports()
+    yield
+    close_all_connections()
+
+
+configure_logging(settings.log_level)
+
+app = FastAPI(title="BroadcastFlow API", version="0.1.0", lifespan=lifespan)
 
 register_error_handlers(app)
 
@@ -29,8 +51,3 @@ app.add_middleware(
 app.add_middleware(LocalAccessMiddleware)
 
 app.include_router(router)
-
-
-@app.get("/api/health")
-async def health_check() -> dict[str, str]:
-    return {"status": "ok"}

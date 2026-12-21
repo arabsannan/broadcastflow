@@ -5,6 +5,7 @@ import { getErrorMessage } from "../lib/apiErrors";
 import type { UploadResponse } from "../types";
 import { UploadCard } from "../components/UploadCard";
 import { TemplateEditor } from "../components/TemplateEditor";
+import { DEFAULT_FIELDS } from "../lib/templateFields";
 import { PreviewCard } from "../components/PreviewCard";
 import { ProgressCard } from "../components/ProgressCard";
 import { Card } from "../components/ui/Card";
@@ -16,7 +17,7 @@ export function Campaign() {
   const [campaignId, setCampaignId] = useState<string | null>(null);
 
   const send = useMutation({
-    mutationFn: () => createCampaign(upload!.session_id, template),
+    mutationFn: () => createCampaign(upload!.import_id, template),
     onSuccess: (campaign) => setCampaignId(campaign.id),
   });
 
@@ -36,8 +37,12 @@ export function Campaign() {
       </div>
 
       <UploadCard onUploaded={(result) => { setUpload(result); setCampaignId(null); }} />
-      <TemplateEditor value={template} onChange={setTemplate} />
-      <PreviewCard sessionId={upload?.session_id ?? null} template={template} />
+      <TemplateEditor
+        value={template}
+        onChange={setTemplate}
+        fields={upload?.fields ?? DEFAULT_FIELDS}
+      />
+      <PreviewCard importId={upload?.import_id ?? null} template={template} />
 
       {upload && (
         <Card>

@@ -24,6 +24,8 @@ ENV_VARS = [
     "FRONTEND_ORIGIN",
     "ALLOWED_HOSTS",
     "ALLOW_REMOTE",
+    "DB_PATH",
+    "LOG_LEVEL",
 ]
 
 
