@@ -65,7 +65,7 @@ SUCCESS_CASES = {
 }
 
 FAILURE_CASES = {
-    "health": (lambda c: c.get("/api/health", headers={"Host": "evil.com"}), 400, "invalid_host"),
+    "health": (lambda c: c.post("/api/health"), 405, "method_not_allowed"),
     "config": (lambda c: c.get("/api/config", headers={"Host": "evil.com"}), 400, "invalid_host"),
     "upload": (
         lambda c: c.post("/api/upload", files={"file": ("c.txt", b"x", "text/plain")}),
@@ -152,9 +152,11 @@ def test_config_exposes_only_what_the_ui_needs(client, monkeypatch):
     monkeypatch.setattr("app.core.config.settings.max_upload_bytes", 1000)
 
     assert client.get("/api/config").json() == {
+        "mode": "local",
         "sender": "selenium",
         "message_delay_seconds": 4.5,
         "max_template_length": 4096,
         "max_message_length": 4096,
         "max_upload_bytes": 1000,
+        "max_contacts": 5000,
     }

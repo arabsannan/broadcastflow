@@ -1,6 +1,6 @@
 export type Theme = "light" | "dark";
 
-/** localStorage key; index.html reads the same key before first paint. */
+/** localStorage key; public/theme-init.js reads the same key before first paint. */
 export const THEME_STORAGE_KEY = "broadcastflow-theme";
 
 /** The user's explicit choice, or null to follow the system setting. */

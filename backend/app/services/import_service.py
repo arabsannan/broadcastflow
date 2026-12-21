@@ -41,7 +41,11 @@ def get_import_contacts(import_id: str) -> list[Contact]:
 
 def delete_expired_imports(now: datetime | None = None) -> int:
     """Delete imports older than `IMPORT_RETENTION` that no campaign uses."""
-    cutoff = (now or datetime.now(UTC)) - IMPORT_RETENTION
+    return delete_unused_before((now or datetime.now(UTC)) - IMPORT_RETENTION)
+
+
+def delete_unused_before(cutoff: datetime) -> int:
+    """Delete imports created before `cutoff` that no campaign uses."""
     deleted = imports.delete_unused_before(cutoff.isoformat(timespec="microseconds"))
     if deleted:
         logger.info("Deleted %d expired import(s)", deleted)

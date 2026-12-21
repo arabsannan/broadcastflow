@@ -45,6 +45,8 @@ beforeEach(() => {
     max_template_length: 4096,
     max_message_length: 4096,
     max_upload_bytes: 2097152,
+    max_contacts: 5000,
+    mode: "local",
   });
 });
 

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../services/api";
 import type { Contact, UploadResponse } from "../types";
+import { appConfig } from "../test/fixtures";
 import { renderWithClient } from "../test/utils";
 import { UploadCard } from "./UploadCard";
 
@@ -33,6 +34,8 @@ beforeEach(() => {
     max_template_length: 4096,
     max_message_length: 4096,
     max_upload_bytes: 1024,
+    max_contacts: 5000,
+    mode: "local",
   });
   vi.mocked(api.uploadContacts).mockResolvedValue(response([contact("Ama", true)]));
 });
@@ -52,6 +55,27 @@ describe("UploadCard", () => {
     expect(fileInput()).not.toHaveClass("hidden");
     await user.upload(fileInput(), CSV);
     await waitFor(() => expect(onUploaded).toHaveBeenCalled());
+  });
+
+  it("offers sample contacts in the demo and uploads them like a file", async () => {
+    vi.mocked(api.getConfig).mockResolvedValue(appConfig({ mode: "demo" }));
+    const onUploaded = vi.fn();
+    renderWithClient(<UploadCard onUploaded={onUploaded} />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Try with sample contacts" }));
+
+    await waitFor(() => expect(onUploaded).toHaveBeenCalled());
+    const [file, region] = vi.mocked(api.uploadContacts).mock.calls[0];
+    expect(file.name).toBe("sample-contacts.csv");
+    expect(await file.text()).toMatch(/^Name,Number,/);
+    expect(region).toBeUndefined();
+  });
+
+  it("doesn't offer sample contacts in the local app", async () => {
+    renderWithClient(<UploadCard onUploaded={vi.fn()} />);
+
+    await waitFor(() => expect(api.getConfig).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: "Try with sample contacts" })).toBeNull();
   });
 
   it("accepts a dropped file", async () => {

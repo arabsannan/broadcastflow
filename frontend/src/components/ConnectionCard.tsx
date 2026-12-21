@@ -103,8 +103,11 @@ function ConnectionDetails({ status }: { status: WhatsAppStatus }) {
  *  what to do next; for an error it gives the server's explanation. */
 function guidanceFor(status: WhatsAppStatus, fallback: string, dryRun: boolean): string {
   if (status.state === "error") return status.message || fallback;
-  if (status.state === "connected" && dryRun) {
-    return "Ready to send. Dry run: no real messages are sent.";
+  if (!dryRun) return fallback;
+  // Dry run (and the public demo): no browser opens and nothing is sent.
+  if (status.state === "disconnected") {
+    return "Connect to start a simulated WhatsApp session. No browser opens and nothing is sent.";
   }
+  if (status.state === "connected") return "Ready to send. Dry run: no real messages are sent.";
   return fallback;
 }

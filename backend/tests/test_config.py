@@ -14,6 +14,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = BACKEND_DIR.parent
 
 ENV_VARS = [
+    "APP_MODE",
     "SENDER",
     "DRY_RUN_FAILURE_RATE",
     "MAX_UPLOAD_BYTES",

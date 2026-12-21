@@ -4,10 +4,12 @@ import { uploadContacts } from "../services/api";
 import { useConfig } from "../hooks/useConfig";
 import { getErrorMessage } from "../lib/apiErrors";
 import { COUNTRY_OPTIONS } from "../lib/countries";
+import { sampleContactsFile } from "../lib/sampleContacts";
 import { ACCEPT_ATTRIBUTE, checkContactsFile, spreadsheetRow } from "../lib/uploadCheck";
 import type { UploadResponse } from "../types";
 import { Card } from "./ui/Card";
 import { Badge } from "./ui/Badge";
+import { Button } from "./ui/Button";
 
 // A fixed name for screen readers; the visible text changes to the file name.
 const FILE_INPUT_LABEL = "Choose a contacts file (.csv or .xlsx)";
@@ -117,6 +119,18 @@ export function UploadCard({ onUploaded }: UploadCardProps) {
           onChange={handleFileChange}
         />
       </label>
+
+      {config.data?.mode === "demo" && (
+        <div className="mt-3 flex justify-center">
+          <Button
+            variant="secondary"
+            onClick={() => submit(sampleContactsFile())}
+            disabled={mutation.isPending}
+          >
+            Try with sample contacts
+          </Button>
+        </div>
+      )}
 
       {mutation.isPending && (
         <output className="block text-sm text-[var(--color-muted)] mt-4">Reading file…</output>

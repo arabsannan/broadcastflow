@@ -16,6 +16,8 @@ function config(sender: "selenium" | "dry_run") {
     max_template_length: 4096,
     max_message_length: 4096,
     max_upload_bytes: 2097152,
+    max_contacts: 5000,
+    mode: "local",
   });
 }
 
@@ -58,6 +60,19 @@ describe("ConnectionCard", () => {
 
     expect(await screen.findByText("Ready to send. Dry run: no real messages are sent.")).toBeInTheDocument();
     expect(screen.queryByText("Connected (dry run: no real messages are sent)")).not.toBeInTheDocument();
+  });
+
+  it("doesn't promise a browser window in dry-run mode", async () => {
+    config("dry_run");
+    vi.mocked(api.getWhatsAppStatus).mockResolvedValue(whatsapp("disconnected"));
+    renderWithClient(<ConnectionCard />);
+
+    expect(
+      await screen.findByText(
+        "Connect to start a simulated WhatsApp session. No browser opens and nothing is sent."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/its own browser window/)).not.toBeInTheDocument();
   });
 
   it("disables the button while connecting so it can't be pressed twice", async () => {

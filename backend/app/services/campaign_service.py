@@ -17,9 +17,12 @@ import io
 import logging
 import threading
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime, tzinfo
 
+from app.core.config import settings
 from app.core.errors import ConflictError, InvalidInputError, NotFoundError
+from app.core.logging import mask_phone
 from app.db.connection import transaction
 from app.db.repositories import campaigns, recipients
 from app.db.repositories.campaigns import CampaignRecord, CampaignState, CampaignWithCounts
@@ -206,7 +209,17 @@ def list_recipients(
     """One page of a campaign's recipients, plus how many match in total."""
     get_campaign(campaign_id)  # 404 for an unknown campaign
     page = recipients.list_for_campaign(campaign_id, status=status, limit=limit, offset=offset)
-    return page, recipients.count_for_campaign(campaign_id, status)
+    shown = [replace(r, phone=shown_phone(r.phone)) for r in page]
+    return shown, recipients.count_for_campaign(campaign_id, status)
+
+
+def shown_phone(phone: str) -> str:
+    """A recipient's number as the UI and exports show it.
+
+    The public demo is shared by every visitor, so there it is masked: one
+    visitor must not be able to read numbers another visitor uploaded.
+    """
+    return mask_phone(phone) if settings.app_mode == "demo" else phone
 
 
 def _to_status(found: CampaignWithCounts) -> CampaignStatus:
@@ -305,6 +318,13 @@ def retry_failed(campaign_id: str, sender: MessageSender) -> CampaignStatus:
     return _insert_campaign(original.import_id, original.template, name, people)
 
 
+def delete_finished_before(cutoff: datetime) -> int:
+    """Delete campaigns created before `cutoff` that have stopped, with their
+    recipients. Pending and running campaigns are never deleted."""
+    with _campaigns_lock:  # so a campaign can't be resumed while it is deleted
+        return campaigns.delete_finished_before(cutoff.isoformat(timespec="microseconds"))
+
+
 def recover_interrupted_campaigns() -> int:
     """Startup: campaigns left pending/running by a stopped server become
     interrupted, and recipients caught mid-send become unknown."""
@@ -333,5 +353,5 @@ def export_csv(campaign_id: str) -> str:
     writer.writerow(["name", "phone", "status", "error"])
     for r in recipients.list_for_campaign(campaign_id):
         # The phone is a validated E.164 number; free text is neutralised.
-        writer.writerow([_safe_cell(r.name), r.phone, r.status, _safe_cell(r.error)])
+        writer.writerow([_safe_cell(r.name), shown_phone(r.phone), r.status, _safe_cell(r.error)])
     return out.getvalue()

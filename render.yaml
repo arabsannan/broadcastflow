@@ -1,0 +1,21 @@
+# Render Blueprint for the public demo (roadmap F5). Render builds the root
+# Dockerfile, which runs in demo mode: it can never send a real message.
+#
+# If Render gives the service a different address (the name is taken),
+# change ALLOWED_HOSTS and FRONTEND_ORIGIN to match it.
+services:
+  - type: web
+    name: broadcastflow-demo
+    runtime: docker
+    plan: free
+    branch: main
+    # Deploy only after CI has passed on main.
+    autoDeployTrigger: checksPass
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: ALLOWED_HOSTS
+        value: '["broadcastflow-demo.onrender.com"]'
+      - key: FRONTEND_ORIGIN
+        value: https://broadcastflow-demo.onrender.com
