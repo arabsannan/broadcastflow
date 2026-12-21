@@ -1,11 +1,15 @@
+import { useState } from "react";
 import type { PreviewQuery } from "../hooks/usePreview";
 import { getErrorMessage } from "../lib/apiErrors";
 import type { PreviewItem } from "../types";
+import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 
 interface PreviewCardProps {
   preview: PreviewQuery;
   template: string;
+  /** The upload being previewed; a new one starts again at the first sample. */
+  importId: string;
 }
 
 /** Wraps occurrences of the contact's own values in the rendered message
@@ -43,8 +47,22 @@ function RenderedMessage({ item }: { item: PreviewItem }) {
   );
 }
 
-export function PreviewCard({ preview, template }: PreviewCardProps) {
+export function PreviewCard({ preview, template, importId }: PreviewCardProps) {
   const data = preview.data;
+  const [position, setPosition] = useState(0);
+  const [positionFor, setPositionFor] = useState(importId);
+
+  // A new upload starts again at its first sample (reset during render, as
+  // React recommends, so the old position is never shown for the new file).
+  if (positionFor !== importId) {
+    setPositionFor(importId);
+    setPosition(0);
+  }
+
+  const count = data?.items.length ?? 0;
+  // A newer response can have fewer samples: show its last one instead.
+  const index = Math.min(position, Math.max(count - 1, 0));
+  const item = data?.items[index];
 
   return (
     <Card eyebrow="Step 3" title="Preview">
@@ -75,22 +93,40 @@ export function PreviewCard({ preview, template }: PreviewCardProps) {
           gap there.
         </output>
       ))}
-      {data && (
+      {item && (
         <div
           className={`flex flex-col gap-3 ${preview.isStale || preview.isFetching ? "opacity-60" : ""}`}
           aria-busy={preview.isStale || preview.isFetching}
         >
-          {data.items.map((item) => (
-            <div
-              key={item.phone}
-              className="border-b border-[var(--color-border)] last:border-0 pb-3 last:pb-0"
-            >
-              <p className="font-mono text-xs text-[var(--color-muted)] mb-1">
-                {item.name} · {item.phone}
-              </p>
-              <RenderedMessage item={item} />
+          <div>
+            <p className="font-mono text-xs text-[var(--color-muted)] mb-1">
+              {item.name} · {item.phone}
+            </p>
+            <RenderedMessage item={item} />
+          </div>
+          {count > 1 && (
+            <div className="flex items-center justify-between gap-3 border-t border-[var(--color-border)] pt-3">
+              <Button
+                variant="secondary"
+                aria-label="Previous sample"
+                onClick={() => setPosition(index - 1)}
+                disabled={index === 0}
+              >
+                Previous
+              </Button>
+              <output aria-live="polite" className="text-sm text-[var(--color-muted)]">
+                {index + 1} of {count}
+              </output>
+              <Button
+                variant="secondary"
+                aria-label="Next sample"
+                onClick={() => setPosition(index + 1)}
+                disabled={index === count - 1}
+              >
+                Next
+              </Button>
             </div>
-          ))}
+          )}
         </div>
       )}
     </Card>
