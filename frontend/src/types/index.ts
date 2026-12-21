@@ -41,7 +41,15 @@ export interface CampaignStatus {
   last_error: string | null;
 }
 
+export type WhatsAppState =
+  | "disconnected"
+  | "starting"
+  | "awaiting_qr"
+  | "connected"
+  | "error";
+
 export interface WhatsAppStatus {
+  state: WhatsAppState;
   connected: boolean;
   message: string;
 }

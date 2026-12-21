@@ -1,31 +1,57 @@
 """
 HTTP layer. Routes stay thin on purpose — they parse the request,
-call a service, and shape the response. No business logic lives here.
+call a service, and shape the response. No business logic lives here,
+and no error translation either: services raise `app.core.errors`
+exceptions, which `register_error_handlers` turns into responses.
 """
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, UploadFile
+from typing import Annotated
 
+from fastapi import APIRouter, BackgroundTasks, Depends, UploadFile
+
+from app.core.config import settings
+from app.core.errors import PayloadTooLargeError
 from app.models.schemas import (
     CampaignCreateRequest,
     CampaignStatus,
+    PreviewItem,
     PreviewRequest,
     PreviewResponse,
-    PreviewItem,
     UploadResponse,
     WhatsAppStatus,
 )
-from app.services import campaign_service, template_service, whatsapp_service, contact_import_service
+from app.senders import MessageSender, SenderStatus, get_sender
+from app.services import campaign_service, contact_import_service, template_service
 
 router = APIRouter(prefix="/api")
 
+# The process-wide sender; tests override `get_sender` via app.dependency_overrides.
+Sender = Annotated[MessageSender, Depends(get_sender)]
 
+
+def _read_upload(file: UploadFile) -> bytes:
+    """Read the uploaded file, refusing anything over `settings.max_upload_bytes`.
+
+    Starlette keeps at most 1 MB of an upload in memory and spools the rest
+    to a temporary file; reading only `limit + 1` bytes from it means an
+    oversized upload is never loaded into memory.
+    """
+    limit = settings.max_upload_bytes
+    data = file.file.read(limit + 1)
+    if len(data) > limit:
+        raise PayloadTooLargeError(
+            f"The file is too large. The maximum size is {limit / (1024 * 1024):g} MB.",
+            code="file_too_large",
+        )
+    return data
+
+
+# Plain `def`: parsing a spreadsheet is CPU-bound, so it runs in the threadpool
+# instead of blocking the event loop.
 @router.post("/upload", response_model=UploadResponse)
-async def upload_contacts(file: UploadFile) -> UploadResponse:
-    file_bytes = await file.read()
-    try:
-        contacts = contact_import_service.parse_contacts_file(file.filename, file_bytes)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+def upload_contacts(file: UploadFile) -> UploadResponse:
+    file_bytes = _read_upload(file)
+    contacts = contact_import_service.parse_contacts_file(file.filename or "", file_bytes)
 
     session_id = campaign_service.store_session(contacts)
     valid_count = sum(1 for c in contacts if c.valid)
@@ -41,10 +67,7 @@ async def upload_contacts(file: UploadFile) -> UploadResponse:
 
 @router.post("/preview", response_model=PreviewResponse)
 async def preview_template(payload: PreviewRequest) -> PreviewResponse:
-    try:
-        contacts = campaign_service.get_session_contacts(payload.session_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    contacts = campaign_service.get_session_contacts(payload.session_id)
 
     valid_contacts = [c for c in contacts if c.valid][:5]  # preview first 5 only
     items = [
@@ -57,42 +80,50 @@ async def preview_template(payload: PreviewRequest) -> PreviewResponse:
         )
         for c in valid_contacts
     ]
-    unknown = template_service.find_unknown_placeholders(payload.template, {"name", "phone"})
+    unknown = template_service.find_unknown_placeholders(
+        payload.template, template_service.CONTACT_FIELDS
+    )
 
     return PreviewResponse(items=items, unknown_placeholders=unknown)
 
 
-@router.post("/whatsapp/connect", response_model=WhatsAppStatus)
-async def connect_whatsapp() -> WhatsAppStatus:
-    """Launches the browser session. On first run, a QR code will appear."""
-    session = whatsapp_service.get_session()
-    session.start()
-    connected = session.wait_for_login()
-    return WhatsAppStatus(
-        connected=connected,
-        message="Connected to WhatsApp Web" if connected else "Waiting for QR code scan",
-    )
+# The WhatsApp routes are plain `def` so FastAPI runs them in its threadpool:
+# they may make short calls to the browser and must never block the event loop.
+
+
+def _to_response(status: SenderStatus) -> WhatsAppStatus:
+    return WhatsAppStatus(state=status.state, connected=status.connected, message=status.message)
+
+
+@router.post("/whatsapp/connect", response_model=WhatsAppStatus, status_code=202)
+def connect_whatsapp(sender: Sender) -> WhatsAppStatus:
+    """Starts opening WhatsApp Web in the background and returns at once.
+    Poll GET /whatsapp/status for progress (e.g. waiting for the QR scan)."""
+    sender.connect()
+    return _to_response(sender.status())
 
 
 @router.get("/whatsapp/status", response_model=WhatsAppStatus)
-async def whatsapp_status() -> WhatsAppStatus:
-    session = whatsapp_service.get_session()
-    connected = session.is_connected()
-    return WhatsAppStatus(
-        connected=connected,
-        message="Connected" if connected else "Not connected — call /api/whatsapp/connect first",
-    )
+def whatsapp_status(sender: Sender) -> WhatsAppStatus:
+    return _to_response(sender.status())
+
+
+@router.post("/whatsapp/disconnect", response_model=WhatsAppStatus)
+def disconnect_whatsapp(sender: Sender) -> WhatsAppStatus:
+    campaign_service.ensure_no_active_campaign("disconnecting")
+    sender.disconnect()
+    return _to_response(sender.status())
 
 
 @router.post("/campaigns", response_model=CampaignStatus)
-async def create_campaign(payload: CampaignCreateRequest, background_tasks: BackgroundTasks) -> CampaignStatus:
-    try:
-        campaign = campaign_service.create_campaign(payload.session_id, payload.name)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
+async def create_campaign(
+    payload: CampaignCreateRequest, background_tasks: BackgroundTasks, sender: Sender
+) -> CampaignStatus:
+    campaign = campaign_service.create_campaign(
+        payload.session_id, payload.template, sender, name=payload.name
+    )
     background_tasks.add_task(
-        campaign_service.run_campaign, campaign.id, payload.session_id, payload.template
+        campaign_service.run_campaign, campaign.id, payload.session_id, payload.template, sender
     )
     return campaign
 
@@ -104,7 +135,4 @@ async def get_campaigns() -> list[CampaignStatus]:
 
 @router.get("/campaigns/{campaign_id}", response_model=CampaignStatus)
 async def get_campaign(campaign_id: str) -> CampaignStatus:
-    try:
-        return campaign_service.get_campaign(campaign_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return campaign_service.get_campaign(campaign_id)

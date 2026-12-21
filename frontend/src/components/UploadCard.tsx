@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { uploadContacts } from "../services/api";
+import { getErrorMessage } from "../lib/apiErrors";
 import type { UploadResponse } from "../types";
 import { Card } from "./ui/Card";
 import { Badge } from "./ui/Badge";
@@ -46,8 +47,8 @@ export function UploadCard({ onUploaded }: UploadCardProps) {
       )}
 
       {mutation.isError && (
-        <p className="text-sm text-[var(--color-danger)] mt-4">
-          {(mutation.error as Error)?.message ?? "Could not read that file."}
+        <p role="alert" className="text-sm text-[var(--color-danger)] mt-4">
+          {getErrorMessage(mutation.error)}
         </p>
       )}
 

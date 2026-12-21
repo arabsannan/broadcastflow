@@ -3,6 +3,8 @@ import { Card } from "./ui/Card";
 
 const PLACEHOLDER_PATTERN = /\{\{\s*(\w+)\s*\}\}/g;
 const KNOWN_FIELDS = new Set(["name", "phone"]);
+// Mirrors MAX_TEMPLATE_LENGTH in backend/app/models/schemas.py.
+const MAX_TEMPLATE_LENGTH = 4096;
 
 interface TemplateEditorProps {
   value: string;
@@ -26,6 +28,7 @@ export function TemplateEditor({ value, onChange }: TemplateEditorProps) {
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={"Hi {{name}}, ..."}
+        maxLength={MAX_TEMPLATE_LENGTH}
         rows={4}
         className="w-full font-mono text-sm border border-[var(--color-border)] rounded-lg p-3 resize-none focus:border-[var(--color-signal)]"
       />
