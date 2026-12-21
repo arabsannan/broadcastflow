@@ -6,6 +6,7 @@ import { CampaignActions } from "../components/CampaignActions";
 import { ProgressCard } from "../components/ProgressCard";
 import { RecipientTable } from "../components/RecipientTable";
 import { Card } from "../components/ui/Card";
+import { PageHeader } from "../components/ui/PageHeader";
 import { QueryView } from "../components/ui/QueryView";
 
 /** One campaign: live progress, actions and every recipient's outcome.
@@ -21,23 +22,30 @@ export function CampaignDetail() {
   }, [id, campaign.isSuccess]);
 
   return (
-    <div className="flex flex-col gap-6 max-w-4xl">
-      <Link to="/history" className="text-sm text-[var(--color-muted)] hover:underline w-fit">
+    <div className="flex flex-col gap-6">
+      <Link
+        to="/history"
+        className="w-fit text-sm font-medium text-[var(--color-primary)] hover:underline"
+      >
         ← All campaigns
       </Link>
       <QueryView query={campaign} noun="the campaign">
         {(data) => (
           <>
-            <div>
-              <h1 ref={heading} tabIndex={-1} className="font-display text-2xl font-bold">
-                {data.name}
-              </h1>
-              <p className="text-sm text-[var(--color-muted)] mt-1">
-                Started {new Date(data.created_at).toLocaleString()}
-              </p>
+            <PageHeader
+              titleRef={heading}
+              eyebrow="Campaign"
+              title={data.name}
+              description={`Started ${new Date(data.created_at).toLocaleString()}`}
+            />
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
+              <div className="lg:col-span-3">
+                <ProgressCard campaignId={id} eyebrow="Progress" />
+              </div>
+              <Card eyebrow="Actions" title="What next" className="lg:col-span-2">
+                <CampaignActions campaign={data} />
+              </Card>
             </div>
-            <ProgressCard campaignId={id} eyebrow="Progress" />
-            <CampaignActions campaign={data} />
             <Card eyebrow="Recipients" title="Who got what">
               <RecipientTable campaignId={id} active={isActiveCampaign(data.status)} />
             </Card>

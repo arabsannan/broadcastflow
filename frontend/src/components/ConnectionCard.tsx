@@ -5,6 +5,7 @@ import {
   useDisconnectWhatsApp,
   useWhatsAppStatus,
 } from "../hooks/useWhatsAppStatus";
+import { useConfig } from "../hooks/useConfig";
 import { getErrorMessage } from "../lib/apiErrors";
 import type { BadgeTone } from "./ui/Badge";
 import { Badge } from "./ui/Badge";
@@ -38,7 +39,7 @@ const STATE_COPY: Record<WhatsAppState, { label: string; tone: BadgeTone; guidan
   error: {
     label: "Couldn't connect",
     tone: "danger",
-    guidance: "Check the message below, then try again.",
+    guidance: "Something went wrong opening WhatsApp Web. Try again.",
   },
 };
 
@@ -62,16 +63,17 @@ export function ConnectionCard({ eyebrow = "Connection" }: ConnectionCardProps) 
 function ConnectionDetails({ status }: { status: WhatsAppStatus }) {
   const connect = useConnectWhatsApp();
   const disconnect = useDisconnectWhatsApp();
+  const config = useConfig();
   const copy = STATE_COPY[status.state];
   const connecting = connect.isPending || CONNECTING_STATES.has(status.state);
   const failure = connect.error ?? disconnect.error;
+  const guidance = guidanceFor(status, copy.guidance, config.data?.sender === "dry_run");
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div aria-live="polite" className="flex items-center gap-2">
+        <div aria-live="polite">
           <Badge tone={copy.tone}>{copy.label}</Badge>
-          <span className="text-sm text-[var(--color-muted)]">{status.message}</span>
         </div>
         {status.state === "connected" ? (
           <Button
@@ -87,7 +89,7 @@ function ConnectionDetails({ status }: { status: WhatsAppStatus }) {
           </Button>
         )}
       </div>
-      <p className="text-xs text-[var(--color-muted)]">{copy.guidance}</p>
+      <p className="text-sm text-[var(--color-muted)]">{guidance}</p>
       {failure && (
         <p role="alert" className="text-sm text-[var(--color-danger)]">
           {getErrorMessage(failure)}
@@ -95,4 +97,14 @@ function ConnectionDetails({ status }: { status: WhatsAppStatus }) {
       )}
     </div>
   );
+}
+
+/** One line under the pill. The pill already names the state, so this says
+ *  what to do next; for an error it gives the server's explanation. */
+function guidanceFor(status: WhatsAppStatus, fallback: string, dryRun: boolean): string {
+  if (status.state === "error") return status.message || fallback;
+  if (status.state === "connected" && dryRun) {
+    return "Ready to send. Dry run: no real messages are sent.";
+  }
+  return fallback;
 }

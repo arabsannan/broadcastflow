@@ -6,6 +6,8 @@ interface ConfirmSendDialogProps {
   open: boolean;
   recipients: number;
   sampleMessage: string | null;
+  /** The latest template is still being checked: sending waits for it. */
+  checking?: boolean;
   delaySeconds: number | null;
   sending: boolean;
   onConfirm: () => void;
@@ -21,6 +23,7 @@ export function ConfirmSendDialog({
   open,
   recipients,
   sampleMessage,
+  checking = false,
   delaySeconds,
   sending,
   onConfirm,
@@ -48,16 +51,19 @@ export function ConfirmSendDialog({
       ref={dialogRef}
       aria-labelledby={titleId}
       onClose={onCancel}
-      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border border-[var(--color-border)] p-6 backdrop:bg-black/40"
+      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-6 text-[var(--color-ink)] backdrop:bg-[var(--color-backdrop)]"
     >
-      <h2 id={titleId} className="font-display text-lg font-semibold mb-3">
+      <h2 id={titleId} className="font-display text-2xl font-medium mb-3">
         Send to {people}?
       </h2>
       <dl className="text-sm flex flex-col gap-3 mb-4">
-        {sampleMessage !== null && (
+        {checking && (
+          <output className="block text-[var(--color-muted)]">Checking the latest message…</output>
+        )}
+        {!checking && sampleMessage !== null && (
           <div>
             <dt className="text-[var(--color-muted)] mb-1">The first person will receive</dt>
-            <dd className="rounded-lg bg-[var(--color-surface)] p-3 whitespace-pre-wrap">
+            <dd className="rounded-xl bg-[var(--color-surface)] p-3 whitespace-pre-wrap break-words">
               {sampleMessage}
             </dd>
           </div>
@@ -82,7 +88,7 @@ export function ConfirmSendDialog({
         <Button variant="secondary" onClick={onCancel} disabled={sending}>
           Cancel
         </Button>
-        <Button onClick={onConfirm} disabled={!consent || sending}>
+        <Button onClick={onConfirm} disabled={!consent || sending || checking}>
           {sending ? "Starting…" : `Send to ${people}`}
         </Button>
       </div>

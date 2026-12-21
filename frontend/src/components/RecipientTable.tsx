@@ -34,7 +34,7 @@ export function RecipientTable({ campaignId, active }: RecipientTableProps) {
           id={filterId}
           value={status ?? ""}
           onChange={(e) => changeFilter(e.target.value)}
-          className="border border-[var(--color-border)] rounded-lg px-2 py-1 bg-white"
+          className="field w-auto py-1.5"
         >
           <option value="">Everyone</option>
           {FILTERS.map((s) => (

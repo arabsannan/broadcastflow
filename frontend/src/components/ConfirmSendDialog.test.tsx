@@ -27,6 +27,15 @@ describe("ConfirmSendDialog", () => {
     expect(screen.getByText("about 6 minutes")).toBeInTheDocument();
   });
 
+  it("waits for the latest message check before it can send", async () => {
+    renderDialog({ checking: true });
+    await userEvent.click(screen.getByLabelText(/consent to message them/));
+
+    expect(screen.getByText("Checking the latest message…")).toBeInTheDocument();
+    expect(screen.queryByText("Hi Ama, see you Sunday")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send to 120 people" })).toBeDisabled();
+  });
+
   it("needs the consent box ticked before sending", async () => {
     const props = renderDialog();
     const send = screen.getByRole("button", { name: "Send to 120 people" });

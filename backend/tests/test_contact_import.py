@@ -94,6 +94,16 @@ def test_parse_contacts_file_flags_missing_name():
     assert contacts[0].error == "Missing name"
 
 
+def test_row_with_neither_name_nor_number_says_so():
+    # e.g. a row that only has a stray value in another column
+    csv_content = "name,number,notes\nAlice,+14155552671,\n,,stray\n"
+
+    contacts = parse_contacts_file("contacts.csv", csv_content.encode("utf-8"))
+
+    assert [c.valid for c in contacts] == [True, False]
+    assert contacts[1].error == "No name or number"
+
+
 def test_parse_contacts_file_flags_missing_phone():
     csv_content = "name,number\nAlice,\n"
 

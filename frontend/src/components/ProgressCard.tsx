@@ -32,10 +32,10 @@ export function ProgressCard({ campaignId, eyebrow }: ProgressCardProps) {
         aria-valuemax={100}
         aria-valuenow={percent}
         aria-valuetext={`${data.sent + data.failed} of ${data.total} attempted`}
-        className="w-full h-2 rounded-full bg-[var(--color-surface)] overflow-hidden"
+        className="w-full h-2.5 rounded-full bg-[var(--color-canvas)] overflow-hidden"
       >
         <div
-          className="h-full bg-[var(--color-signal)] transition-all duration-500"
+          className="h-full rounded-full bg-[var(--color-accent)] transition-all duration-500"
           style={{ width: `${percent}%` }}
         />
       </div>

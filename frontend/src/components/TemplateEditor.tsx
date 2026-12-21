@@ -32,7 +32,7 @@ export function TemplateEditor({ value, onChange, fields }: TemplateEditorProps)
         placeholder={"Hi {{name}}, ..."}
         maxLength={MAX_TEMPLATE_LENGTH}
         rows={4}
-        className="w-full font-mono text-sm border border-[var(--color-border)] rounded-lg p-3 resize-none focus:border-[var(--color-signal)]"
+        className="field font-mono p-3 resize-y"
       />
 
       {placeholders.length > 0 && (
@@ -43,7 +43,7 @@ export function TemplateEditor({ value, onChange, fields }: TemplateEditorProps)
               className={
                 knownFields.has(field)
                   ? "merge-token"
-                  : "font-mono text-xs px-1.5 py-0.5 rounded bg-amber-50 text-amber-700"
+                  : "font-mono text-xs px-1.5 py-0.5 rounded-md bg-[var(--color-warning-soft)] text-[var(--color-warning)]"
               }
             >
               {"{{" + field + "}}"}

@@ -100,6 +100,33 @@ describe("Campaign page send flow", () => {
     expect(api.createCampaign).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the send bar steady while the template is edited", async () => {
+    vi.mocked(api.getWhatsAppStatus).mockResolvedValue(whatsapp("connected"));
+    await uploadFile();
+    await waitFor(() => expect(sendButton()).toBeEnabled());
+
+    await userEvent.type(screen.getByRole("textbox"), "welcome");
+
+    expect(screen.queryByText("Checking the template…")).not.toBeInTheDocument();
+    expect(screen.getByText(/Ready to send to/)).toBeInTheDocument();
+    expect(sendButton()).toBeEnabled();
+  });
+
+  it("closes the dialog if the latest check finds a problem", async () => {
+    vi.mocked(api.getWhatsAppStatus).mockResolvedValue(whatsapp("connected"));
+    await uploadFile();
+    await waitFor(() => expect(sendButton()).toBeEnabled());
+    vi.mocked(api.previewTemplate).mockResolvedValue(preview({ unknown_placeholders: ["shoe"] }));
+
+    await userEvent.type(screen.getByRole("textbox"), "{{{{shoe}}");
+    await userEvent.click(sendButton());
+
+    expect(await screen.findByText(/Remove \{\{shoe\}\}/)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(sendButton()).toBeDisabled();
+    expect(api.createCampaign).not.toHaveBeenCalled();
+  });
+
   it("returns focus to Send when the dialog is cancelled", async () => {
     vi.mocked(api.getWhatsAppStatus).mockResolvedValue(whatsapp("connected"));
     await uploadFile();

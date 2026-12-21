@@ -36,7 +36,7 @@ beforeEach(() => {
 
 describe("accessibility", () => {
   it.each([
-    ["/", "Dashboard"],
+    ["/", /^Good (morning|afternoon|evening)\.$/],
     ["/campaign", "New campaign"],
     ["/history", "History"],
     ["/campaigns/c1", "Launch"],

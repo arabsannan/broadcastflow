@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AxiosError, AxiosHeaders, type AxiosResponse } from "axios";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../services/api";
 import { whatsapp } from "../test/fixtures";
 import { renderWithClient } from "../test/utils";
@@ -9,21 +9,55 @@ import { ConnectionCard } from "./ConnectionCard";
 
 vi.mock("../services/api");
 
+function config(sender: "selenium" | "dry_run") {
+  vi.mocked(api.getConfig).mockResolvedValue({
+    sender,
+    message_delay_seconds: 3,
+    max_template_length: 4096,
+    max_message_length: 4096,
+    max_upload_bytes: 2097152,
+  });
+}
+
+beforeEach(() => config("selenium"));
+
 describe("ConnectionCard", () => {
   it.each([
     ["disconnected", "Not connected", "Connect", /open WhatsApp Web/],
     ["starting", "Opening…", "Connecting…", /browser window is opening/],
     ["awaiting_qr", "Waiting for login", "Connecting…", /scan the QR code/],
-    ["error", "Couldn't connect", "Try again", /try again/],
-    ["connected", "Connected", "Disconnect", /Ready to send/],
-  ] as const)("in state %s shows its label, action and guidance", async (state, label, action, guidance) => {
+    ["connected", "Connected", "Disconnect", /^Ready to send\.$/],
+  ] as const)("in state %s shows its pill, action and guidance once", async (state, label, action, guidance) => {
     vi.mocked(api.getWhatsAppStatus).mockResolvedValue(whatsapp(state, "server says hi"));
     renderWithClient(<ConnectionCard />);
 
     expect(await screen.findByText(label)).toBeInTheDocument();
-    expect(screen.getByText("server says hi")).toBeInTheDocument();
+    expect(screen.getAllByText(label)).toHaveLength(1); // the pill only, no repeated text
+    expect(screen.queryByText("server says hi")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: action })).toBeInTheDocument();
     expect(screen.getByText(guidance)).toBeInTheDocument();
+  });
+
+  it("explains an error with the server's message", async () => {
+    vi.mocked(api.getWhatsAppStatus).mockResolvedValue(
+      whatsapp("error", "Could not open Chrome. Check that it is installed.")
+    );
+    renderWithClient(<ConnectionCard />);
+
+    expect(await screen.findByText("Couldn't connect")).toBeInTheDocument();
+    expect(screen.getByText("Could not open Chrome. Check that it is installed.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("says no real messages are sent when connected in dry-run mode", async () => {
+    config("dry_run");
+    vi.mocked(api.getWhatsAppStatus).mockResolvedValue(
+      whatsapp("connected", "Connected (dry run: no real messages are sent)")
+    );
+    renderWithClient(<ConnectionCard />);
+
+    expect(await screen.findByText("Ready to send. Dry run: no real messages are sent.")).toBeInTheDocument();
+    expect(screen.queryByText("Connected (dry run: no real messages are sent)")).not.toBeInTheDocument();
   });
 
   it("disables the button while connecting so it can't be pressed twice", async () => {

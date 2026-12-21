@@ -3,22 +3,25 @@ import type { ReactNode } from "react";
 interface CardProps {
   title?: string;
   eyebrow?: string;
+  /** Optional link or control shown at the top right, e.g. "See all →". */
+  action?: ReactNode;
   children: ReactNode;
   className?: string;
 }
 
-export function Card({ title, eyebrow, children, className = "" }: CardProps) {
+export function Card({ title, eyebrow, action, children, className = "" }: CardProps) {
   return (
     <section
-      className={`bg-white border border-[var(--color-border)] rounded-xl p-4 md:p-6 min-w-0 ${className}`}
+      className={`min-w-0 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 md:p-6 ${className}`}
     >
-      {eyebrow && (
-        <p className="font-mono text-xs uppercase tracking-wide text-[var(--color-muted)] mb-1">
-          {eyebrow}
-        </p>
-      )}
-      {title && (
-        <h2 className="font-display text-lg font-semibold mb-4">{title}</h2>
+      {(eyebrow || title || action) && (
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div>
+            {eyebrow && <p className="eyebrow mb-1">{eyebrow}</p>}
+            {title && <h2 className="font-display text-xl font-medium">{title}</h2>}
+          </div>
+          {action}
+        </div>
       )}
       {children}
     </section>

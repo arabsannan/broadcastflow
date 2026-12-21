@@ -15,6 +15,7 @@ import { TemplateEditor } from "../components/TemplateEditor";
 import { UploadCard } from "../components/UploadCard";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
+import { PageHeader } from "../components/ui/PageHeader";
 
 export function Campaign() {
   const [upload, setUpload] = useState<UploadResponse | null>(null);
@@ -28,8 +29,12 @@ export function Campaign() {
   const whatsapp = useWhatsAppStatus();
   const config = useConfig();
 
-  const previewReady = preview.data !== undefined && !preview.isStale;
-  const blocker = upload && template.trim() && !previewReady
+  const previewReady = preview.data !== undefined && !preview.isStale && !preview.isPlaceholderData;
+  const checking = Boolean(upload && template.trim()) && !previewReady;
+  // While typing, the send bar keeps the last check's answer instead of
+  // flashing "Checking…"; only the very first check has nothing to show yet.
+  // The confirm dialog still waits for the latest check before it can send.
+  const blocker = checking && preview.data === undefined
     ? "Checking the template…"
     : sendBlocker({
         hasUpload: upload !== null,
@@ -59,59 +64,68 @@ export function Campaign() {
   }
 
   return (
-    <div className="flex flex-col gap-6 max-w-2xl">
-      <div>
-        <h1 className="font-display text-2xl font-bold">New campaign</h1>
-        <p className="text-sm text-[var(--color-muted)] mt-1">
-          Upload contacts, write one template, send to everyone.
-        </p>
-      </div>
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      <PageHeader title="New campaign" />
 
-      <UploadCard
-        onUploaded={setUpload}
-      />
-      <TemplateEditor
-        value={template}
-        onChange={setTemplate}
-        fields={upload?.fields ?? DEFAULT_FIELDS}
-      />
-      {upload && (
-        <PreviewCard preview={preview} template={template} importId={upload.import_id} />
-      )}
-      {upload && <ConnectionCard eyebrow="Before sending" />}
+      {/* Two columns on wide screens: set up on the left, check and send on
+          the right. Below lg the columns stack in the same order. */}
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-6">
+          <UploadCard onUploaded={setUpload} />
+          <TemplateEditor
+            value={template}
+            onChange={setTemplate}
+            fields={upload?.fields ?? DEFAULT_FIELDS}
+          />
+        </div>
 
-      {upload && (
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-[var(--color-muted)]" aria-live="polite">
-              {blocker ?? (
-                <>
-                  Ready to send to <span className="font-mono">{upload.valid_count}</span>{" "}
-                  recipients.
-                </>
-              )}
-            </p>
-            <Button
-              ref={sendButton}
-              onClick={() => setConfirming(true)}
-              disabled={blocker !== null || send.isPending}
-            >
-              Review and send
-            </Button>
-          </div>
-          {send.isError && (
-            <p role="alert" className="text-sm text-[var(--color-danger)] mt-3">
-              {getErrorMessage(send.error)}
-            </p>
+        <div className="flex min-w-0 flex-col gap-6">
+          {upload ? (
+            <>
+              <PreviewCard preview={preview} template={template} importId={upload.import_id} />
+              <ConnectionCard eyebrow="Before sending" />
+              <Card>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-sm text-[var(--color-muted)]" aria-live="polite">
+                    {blocker ?? (
+                      <>
+                        Ready to send to <span className="font-mono">{upload.valid_count}</span>{" "}
+                        recipients.
+                      </>
+                    )}
+                  </p>
+                  <Button
+                    ref={sendButton}
+                    onClick={() => setConfirming(true)}
+                    disabled={blocker !== null || send.isPending}
+                  >
+                    Review and send
+                  </Button>
+                </div>
+                {send.isError && (
+                  <p role="alert" className="text-sm text-[var(--color-danger)] mt-3">
+                    {getErrorMessage(send.error)}
+                  </p>
+                )}
+              </Card>
+            </>
+          ) : (
+            <Card eyebrow="Step 3" title="Preview">
+              <p className="text-sm text-[var(--color-muted)]">
+                Upload your contacts to see each message exactly as it will be sent.
+              </p>
+            </Card>
           )}
-        </Card>
-      )}
+        </div>
+      </div>
 
       {upload && (
         <ConfirmSendDialog
-          open={confirming}
+          // A problem found by the latest check closes the dialog; the send bar says why.
+          open={confirming && blocker === null}
           recipients={upload.valid_count}
           sampleMessage={preview.data?.items[0]?.rendered_message ?? null}
+          checking={checking}
           delaySeconds={config.data?.message_delay_seconds ?? null}
           sending={send.isPending}
           onConfirm={confirmSend}
