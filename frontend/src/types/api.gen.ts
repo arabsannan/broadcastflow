@@ -7,6 +7,7 @@ export interface AppConfig {
   sender: "selenium" | "dry_run";
   message_delay_seconds: number;
   max_template_length: number;
+  max_campaign_name_length: number;
   max_message_length: number;
   max_upload_bytes: number;
   max_contacts: number;

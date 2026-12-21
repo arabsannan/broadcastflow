@@ -46,8 +46,15 @@ function useCampaignChanged() {
 export function useCreateCampaign() {
   const onChanged = useCampaignChanged();
   return useMutation({
-    mutationFn: ({ importId, template }: { importId: string; template: string }) =>
-      createCampaign(importId, template),
+    mutationFn: ({
+      importId,
+      template,
+      name,
+    }: {
+      importId: string;
+      template: string;
+      name?: string;
+    }) => createCampaign(importId, template, name),
     onSuccess: onChanged,
   });
 }

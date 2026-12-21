@@ -152,7 +152,8 @@ def _insert_campaign(
     record = CampaignRecord(
         id=str(uuid.uuid4()),
         import_id=import_id,
-        name=name or default_campaign_name(now),
+        # A user-typed name is trimmed; a blank one gets the automatic name.
+        name=(name or "").strip() or default_campaign_name(now),
         template=template,
         status="pending",
         current_contact=None,

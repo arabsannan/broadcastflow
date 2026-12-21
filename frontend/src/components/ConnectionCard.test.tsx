@@ -14,6 +14,7 @@ function config(sender: "selenium" | "dry_run") {
     sender,
     message_delay_seconds: 3,
     max_template_length: 4096,
+    max_campaign_name_length: 100,
     max_message_length: 4096,
     max_upload_bytes: 2097152,
     max_contacts: 5000,

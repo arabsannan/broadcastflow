@@ -32,6 +32,7 @@ beforeEach(() => {
     sender: "dry_run",
     message_delay_seconds: 3,
     max_template_length: 4096,
+    max_campaign_name_length: 100,
     max_message_length: 4096,
     max_upload_bytes: 1024,
     max_contacts: 5000,
